@@ -1,0 +1,2081 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>sanctum</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Manrope:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html[data-theme="light"] {
+        --bg: #ede7d9;
+        --bg-surface: #e5ddd0;
+        --ink: #2c2418;
+        --ink-dim: #5c4e3e;
+        --accent: #8a6510;
+        --accent-dim: #6e500d;
+        --border: #d4cbbe;
+        --surface-hover: #ddd5c5;
+        --shadow: rgba(44, 36, 24, 0.1);
+        --grain: 0.06;
+        --modal-bg: rgba(237, 231, 217, 0.92);
+        --overlay: rgba(44, 36, 24, 0.45);
+        --error: #a83223;
+        --glass-bg: rgba(245, 240, 232, 0.68);
+        --glass-border: rgba(138, 101, 16, 0.22);
+        --gold-glow: rgba(138, 101, 16, 0.16);
+        --overlay-ink: #fff;
+      }
+      html[data-theme="dark"] {
+        --bg: #0f0d0b;
+        --bg-surface: #1a1714;
+        --ink: #e8e0d4;
+        --ink-dim: #9a8e7e;
+        --accent: #d4a853;
+        --accent-dim: #a8842e;
+        --border: #3a342b;
+        --surface-hover: #2e2924;
+        --shadow: rgba(0, 0, 0, 0.4);
+        --grain: 0.05;
+        --modal-bg: rgba(15, 13, 11, 0.92);
+        --overlay: rgba(0, 0, 0, 0.65);
+        --error: #e06050;
+        --glass-bg: rgba(20, 17, 14, 0.62);
+        --glass-border: rgba(212, 168, 83, 0.18);
+        --gold-glow: rgba(212, 168, 83, 0.2);
+        --overlay-ink: #fff;
+      }
+      html,
+      body {
+        transition:
+          background-color 0.4s ease,
+          color 0.4s ease;
+      }
+      body {
+        font-family: "Manrope", sans-serif;
+        background-color: var(--bg);
+        background-image:
+          radial-gradient(
+            ellipse at 18% 28%,
+            var(--gold-glow) 0%,
+            transparent 55%
+          ),
+          radial-gradient(
+            ellipse at 82% 72%,
+            var(--gold-glow) 0%,
+            transparent 55%
+          );
+        color: var(--ink);
+        min-height: 100vh;
+        line-height: 1.6;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 9999;
+        opacity: var(--grain);
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        background-size: 200px 200px;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+      }
+      .container {
+        max-width: 700px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      .display-font,
+      #login-screen h1,
+      header h1,
+      .modal h2,
+      #settings-view h2,
+      .entry-title,
+      .empty-state {
+        font-family: "Newsreader", serif;
+        font-weight: 600;
+      }
+      /* Login */
+      #login-screen {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        text-align: center;
+        padding: 20px;
+        opacity: 1;
+        transition:
+          opacity 0.5s ease,
+          transform 0.5s ease;
+      }
+      #login-screen h1 {
+        font-size: 3.5rem;
+        color: var(--accent);
+        margin-bottom: 8px;
+        letter-spacing: 0.06em;
+      }
+      #login-screen p {
+        color: var(--ink-dim);
+        margin-bottom: 32px;
+        font-style: italic;
+      }
+      #login-screen.fade-out {
+        opacity: 0;
+        transform: scale(0.98);
+        pointer-events: none;
+      }
+      #login-form,
+      #login-chooser {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+        max-width: 320px;
+        background: var(--glass-bg);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        border: 1px solid var(--glass-border);
+        border-radius: 1.25rem;
+        padding: 32px 28px;
+        box-shadow:
+          0 8px 40px var(--gold-glow),
+          0 0 0 1px var(--glass-border),
+          inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+      }
+      #login-form input {
+        padding: 12px 16px;
+        border: 1px solid var(--glass-border);
+        border-radius: 0.75rem;
+        background: var(--glass-bg);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 1rem;
+        text-align: center;
+        outline: none;
+        transition:
+          border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+          box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      #login-form input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--gold-glow);
+      }
+      #login-form button,
+      .btn {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 1rem;
+        cursor: pointer;
+        font-family: "Newsreader", serif;
+        font-size: 1.1rem;
+        font-weight: 600;
+        background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+        color: var(--bg);
+        box-shadow: 0 2px 16px var(--gold-glow);
+        transition:
+          opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+          box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      #login-form button:hover,
+      .btn:hover {
+        opacity: 0.9;
+        box-shadow: 0 4px 24px var(--gold-glow);
+      }
+      #login-error {
+        color: var(--error);
+        font-size: 0.9rem;
+        min-height: 1.4em;
+        font-style: italic;
+        transition: opacity 0.3s ease;
+      }
+      #login-error:empty {
+        opacity: 0;
+      }
+      #app {
+        opacity: 0;
+        transition: opacity 0.6s ease 0.2s;
+      }
+      #app.fade-in {
+        opacity: 1;
+      }
+      #login-form.mode-unlock #confirm-passphrase {
+        display: none;
+      }
+      #login-back {
+        background: none;
+        border: none;
+        color: var(--ink-dim);
+        font-family: inherit;
+        font-size: 0.9rem;
+        cursor: pointer;
+        padding: 4px;
+        font-style: italic;
+        text-align: center;
+      }
+      #login-back:hover {
+        color: var(--ink);
+      }
+      @keyframes turn-key {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      #login-form button.unlocking {
+        pointer-events: none;
+        opacity: 0.7;
+      }
+      #login-form button.unlocking::after {
+        content: "";
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin-left: 8px;
+        border: 2px solid var(--bg);
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: turn-key 0.8s linear infinite;
+        vertical-align: middle;
+      }
+      /* Header */
+      header {
+        padding: 28px 0 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--glass-bg);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-radius: 0 0 1rem 1rem;
+        margin-bottom: 4px;
+        box-shadow: 0 4px 24px var(--gold-glow);
+      }
+      header h1 {
+        font-size: 1.8rem;
+        color: var(--accent);
+        letter-spacing: 0.04em;
+      }
+      .header-actions {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .icon-btn {
+        background: none;
+        border: none;
+        color: var(--ink-dim);
+        cursor: pointer;
+        padding: 6px;
+        font-size: 1.2rem;
+        transition: color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        border-radius: 6px;
+      }
+      .icon-btn:hover {
+        color: var(--accent);
+      }
+      /* Nav */
+      nav {
+        padding: 16px 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .cat-pill {
+        padding: 5px 16px;
+        border-radius: 2rem;
+        border: 1px solid var(--glass-border);
+        cursor: pointer;
+        font-size: 0.8rem;
+        letter-spacing: 0.03em;
+        color: var(--ink-dim);
+        background: transparent;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        font-family: inherit;
+      }
+      .cat-pill:hover,
+      .cat-pill.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--glass-bg);
+        box-shadow: 0 0 12px var(--gold-glow);
+      }
+      #search-input {
+        margin-left: auto;
+        padding: 6px 12px;
+        border: 1px solid var(--glass-border);
+        border-radius: 20px;
+        background: var(--glass-bg);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 0.85rem;
+        outline: none;
+        width: 160px;
+        transition:
+          border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+          box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      #search-input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px var(--gold-glow);
+      }
+      /* Entry cards */
+      .entry-card {
+        padding: 22px 24px;
+        border: 1px solid var(--glass-border);
+        border-radius: 1rem;
+        margin-bottom: 14px;
+        cursor: pointer;
+        background: var(--glass-bg);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        box-shadow: 0 2px 12px var(--gold-glow);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      .entry-card:hover {
+        border-color: var(--accent);
+        box-shadow:
+          0 6px 32px var(--gold-glow),
+          0 0 0 1px var(--glass-border);
+        transform: translateY(-1px);
+      }
+      .entry-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .entry-date {
+        font-size: 0.8rem;
+        color: var(--ink-dim);
+      }
+      .entry-category {
+        font-size: 0.75rem;
+        padding: 2px 10px;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--accent);
+        font-weight: 500;
+        text-transform: lowercase;
+        border: 1px solid var(--glass-border);
+      }
+      .entry-title {
+        font-size: 1.3rem;
+        margin-bottom: 6px;
+        color: var(--ink);
+      }
+      .entry-excerpt {
+        font-size: 0.9rem;
+        color: var(--ink-dim);
+        line-height: 1.5;
+      }
+      .entry-thumbs {
+        display: flex;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .entry-thumb {
+        width: 48px;
+        height: 48px;
+        border-radius: 0.5rem;
+        object-fit: cover;
+        border: 1px solid var(--glass-border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--glass-bg);
+        font-size: 1.2rem;
+      }
+      #journal-view {
+        padding: 16px 0;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--ink-dim);
+        font-size: 1.2rem;
+        font-style: italic;
+      }
+      .fab {
+        position: fixed;
+        bottom: 28px;
+        right: 28px;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+        color: var(--bg);
+        border: none;
+        font-size: 2rem;
+        cursor: pointer;
+        box-shadow:
+          0 4px 16px var(--shadow),
+          0 0 20px var(--gold-glow);
+        transition:
+          transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+          box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .fab:hover {
+        transform: scale(1.08);
+        box-shadow:
+          0 6px 24px var(--shadow),
+          0 0 32px var(--gold-glow);
+      }
+      /* Modal */
+      .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: var(--overlay);
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        opacity: 0;
+        transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        pointer-events: none;
+      }
+      .modal-overlay.show {
+        opacity: 1;
+        pointer-events: all;
+      }
+      .modal {
+        background: var(--glass-bg);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid var(--glass-border);
+        border-radius: 1.25rem;
+        padding: 32px 28px;
+        width: 100%;
+        max-width: 560px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow:
+          0 8px 40px var(--gold-glow),
+          0 0 0 1px var(--glass-border),
+          inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+      }
+      .modal h2 {
+        font-size: 1.5rem;
+        color: var(--accent);
+        margin-bottom: 20px;
+      }
+      .form-group {
+        margin-bottom: 16px;
+      }
+      .form-group label,
+      .settings-section label {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--ink-dim);
+        margin-bottom: 6px;
+      }
+      .form-group input,
+      .form-group select,
+      .form-group textarea,
+      .settings-section input {
+        width: 100%;
+        padding: 10px 14px;
+        border: 1px solid var(--glass-border);
+        border-radius: 0.75rem;
+        background: var(--glass-bg);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 0.95rem;
+        outline: none;
+        transition:
+          border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+          box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      .form-group input:focus,
+      .form-group select:focus,
+      .form-group textarea:focus,
+      .settings-section input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 12px var(--gold-glow);
+      }
+      .form-group textarea {
+        min-height: 180px;
+        resize: vertical;
+        line-height: 1.7;
+      }
+      .form-group select {
+        cursor: pointer;
+      }
+      .media-preview {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .media-preview-item {
+        position: relative;
+        width: 64px;
+        height: 64px;
+        border-radius: 8px;
+        overflow: hidden;
+        border: 1px solid var(--glass-border);
+      }
+      .media-preview-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .media-preview-fill {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg-surface);
+        font-size: 1.5rem;
+      }
+      .media-preview-item .remove-media {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--overlay);
+        color: var(--overlay-ink);
+        border: none;
+        cursor: pointer;
+        font-size: 0.7rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .modal-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 20px;
+      }
+      .btn-secondary {
+        padding: 10px 20px;
+        border: 1px solid var(--glass-border);
+        border-radius: 1rem;
+        cursor: pointer;
+        font-family: "Newsreader", serif;
+        font-size: 1.1rem;
+        font-weight: 600;
+        background: var(--glass-bg);
+        color: var(--ink);
+        transition:
+          background 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+          box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      .btn-secondary:hover {
+        background: var(--surface-hover);
+        box-shadow: 0 0 8px var(--gold-glow);
+      }
+      .btn-danger {
+        background: #c0392b;
+      }
+      .btn-danger:hover {
+        opacity: 0.85;
+      }
+      /* Lightbox */
+      #lightbox .modal {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        max-width: 90vw;
+      }
+      #lightbox img,
+      #lightbox video {
+        max-width: 100%;
+        max-height: 80vh;
+        border-radius: 1rem;
+      }
+      #lightbox audio {
+        width: 100%;
+        max-width: 400px;
+      }
+      /* Settings */
+      #settings-view {
+        padding: 24px 0;
+      }
+      #settings-view h2 {
+        font-size: 1.5rem;
+        color: var(--accent);
+        margin-bottom: 20px;
+      }
+      .settings-section {
+        margin-bottom: 20px;
+        padding: 24px;
+        background: var(--glass-bg);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid var(--glass-border);
+        border-radius: 1rem;
+        box-shadow: 0 2px 12px var(--gold-glow);
+      }
+      .settings-section input {
+        max-width: 300px;
+      }
+      .settings-btns {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      /* Confirm */
+      #confirm-dialog .modal {
+        max-width: 380px;
+        text-align: center;
+      }
+      #confirm-dialog .modal p {
+        margin-bottom: 20px;
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      /* Utilities */
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .connection-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.7rem;
+        color: var(--ink-dim);
+        padding: 3px 8px;
+        border-radius: 12px;
+        border: 1px solid var(--glass-border);
+        background: var(--glass-bg);
+      }
+      .connection-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #6b8f4a;
+      }
+      .connection-dot.offline {
+        background: var(--error);
+      }
+      @media (max-width: 500px) {
+        #login-screen h1 {
+          font-size: 2.2rem;
+        }
+        header h1 {
+          font-size: 1.4rem;
+        }
+        #search-input {
+          width: 120px;
+        }
+        .modal {
+          padding: 20px;
+        }
+      }
+      /* Billboard */
+      #billboard-view {
+        min-height: 100vh;
+        padding: 40px 0;
+      }
+      #billboard-view header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        padding: 24px;
+        margin-bottom: 0;
+        border-radius: 1rem;
+      }
+      .billboard-title {
+        font-family: "Newsreader", serif;
+        font-size: 2.8rem;
+        color: var(--accent);
+        letter-spacing: 0.06em;
+      }
+      .billboard-subtitle {
+        color: var(--ink-dim);
+        font-size: 0.85rem;
+        font-style: italic;
+      }
+      .billboard-card {
+        cursor: pointer;
+      }
+      .billboard-card:hover {
+        border-color: var(--accent);
+      }
+      #billboard-nav {
+        padding: 16px 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .billboard-footer {
+        text-align: center;
+        padding: 32px 0 16px;
+      }
+      .enter-link {
+        color: var(--ink-dim);
+        text-decoration: none;
+        font-style: italic;
+        font-size: 0.9rem;
+        transition: color 0.3s ease;
+      }
+      .enter-link:hover {
+        color: var(--accent);
+      }
+      .published-badge {
+        font-size: 0.7rem;
+        padding: 2px 8px;
+        border-radius: 12px;
+        background: var(--accent);
+        color: var(--bg);
+        font-weight: 500;
+        margin-left: 6px;
+      }
+      .publish-warning {
+        font-size: 0.8rem;
+        color: var(--accent);
+        font-style: italic;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="login-screen" class="hidden" role="main" aria-label="Login">
+      <h1>sanctum</h1>
+      <p id="login-subtitle">your private journal, encrypted</p>
+      <div id="login-chooser">
+        <button id="choose-create" class="btn-secondary">
+          create new vault
+        </button>
+        <button id="choose-unlock" class="btn">unlock existing vault</button>
+      </div>
+      <form id="login-form" class="hidden" aria-label="Unlock your journal">
+        <label for="passphrase-input" class="sr-only">Passphrase</label>
+        <input
+          type="password"
+          id="passphrase-input"
+          placeholder="enter your passphrase"
+          autocomplete="off"
+          required
+          aria-describedby="login-error"
+        />
+        <input
+          type="password"
+          id="confirm-passphrase"
+          placeholder="confirm your passphrase"
+          autocomplete="off"
+          aria-label="Confirm passphrase"
+        />
+        <button type="submit" id="login-submit">unlock</button>
+        <div id="login-error" role="alert" aria-live="polite"></div>
+        <button type="button" id="login-back">back</button>
+      </form>
+    </div>
+    <div id="billboard-view">
+      <div class="container">
+        <header>
+          <h1 class="billboard-title">sanctum</h1>
+          <p class="billboard-subtitle">public billboard</p>
+        </header>
+        <nav id="billboard-nav"></nav>
+        <div id="billboard-posts"></div>
+        <footer class="billboard-footer">
+          <a href="#/login" class="enter-link">enter sanctum</a>
+        </footer>
+      </div>
+    </div>
+    <div id="app" class="hidden">
+      <div class="container">
+        <header>
+          <h1 id="app-title">sanctum</h1>
+          <div class="header-actions">
+            <span class="connection-badge"
+              ><span class="connection-dot" id="connection-dot"></span
+              ><span id="connection-text">online</span></span
+            >
+            <button
+              class="icon-btn"
+              id="theme-toggle"
+              title="Toggle theme"
+              aria-label="Toggle theme"
+            >
+              &#9790;
+            </button>
+            <button
+              class="icon-btn"
+              id="settings-toggle"
+              title="Settings"
+              aria-label="Settings"
+            >
+              &#9881;
+            </button>
+          </div>
+        </header>
+        <nav id="category-nav"></nav>
+        <div id="journal-view"></div>
+        <div id="settings-view" class="hidden">
+          <h2>settings</h2>
+          <div class="settings-section">
+            <label for="name-input">display name</label>
+            <input
+              type="text"
+              id="name-input"
+              placeholder="your name"
+              maxlength="40"
+            />
+          </div>
+          <div class="settings-section">
+            <label>data</label>
+            <div class="settings-btns">
+              <button class="btn" id="export-btn">export journal</button>
+              <button class="btn btn-secondary" id="import-btn">
+                import journal
+              </button>
+              <input
+                type="file"
+                id="import-file"
+                accept=".json"
+                class="hidden"
+                aria-label="Import journal file"
+              />
+              <button class="btn btn-danger btn-secondary" id="clear-btn">
+                clear all data
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button
+        class="fab"
+        id="compose-btn"
+        title="New entry"
+        aria-label="Create new journal entry"
+      >
+        +
+      </button>
+    </div>
+    <div id="compose-modal" class="modal-overlay">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compose-title"
+      >
+        <h2 id="compose-title">new entry</h2>
+        <div class="form-group">
+          <label for="entry-title">title</label
+          ><input
+            type="text"
+            id="entry-title"
+            placeholder="untitled"
+            maxlength="120"
+          />
+        </div>
+        <div class="form-group">
+          <label for="entry-category">category</label>
+          <select id="entry-category">
+            <option value="thought">thought</option>
+            <option value="reflection">reflection</option>
+            <option value="poem">poem</option>
+            <option value="story">story</option>
+            <option value="lyric">lyric</option>
+            <option value="sketch">sketch</option>
+            <option value="sound">sound</option>
+            <option value="note">note</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="entry-content">content</label
+          ><textarea
+            id="entry-content"
+            placeholder="write freely..."
+          ></textarea>
+        </div>
+        <div class="form-group">
+          <label for="media-upload">media</label
+          ><input
+            type="file"
+            id="media-upload"
+            accept="image/*,audio/*,video/*,.mp4,.mp3,.wav"
+            multiple
+          />
+          <div class="media-preview" id="media-preview"></div>
+        </div>
+        <div class="form-group" id="publish-group">
+          <label
+            ><input type="checkbox" id="entry-publish" /> publish to
+            billboard</label
+          >
+          <p class="publish-warning hidden" id="publish-warning">
+            this entry will be visible to anyone
+          </p>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-secondary hidden" id="compose-delete">
+            delete
+          </button>
+          <button class="btn-secondary" id="compose-cancel">cancel</button>
+          <button class="btn" id="compose-save">save</button>
+        </div>
+      </div>
+    </div>
+    <div id="lightbox" class="modal-overlay">
+      <div class="modal" id="lightbox-content"></div>
+    </div>
+    <div id="confirm-dialog" class="modal-overlay">
+      <div
+        class="modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-message"
+      >
+        <p id="confirm-message">Are you sure?</p>
+        <div class="modal-actions" style="justify-content: center">
+          <button class="btn-secondary" id="confirm-cancel">cancel</button>
+          <button class="btn btn-danger" id="confirm-ok">confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // === Constants ===
+      const MAX_FILE_SIZE = 12 * 1024 * 1024;
+      const EXCERPT_LENGTH = 150;
+      const SEARCH_DEBOUNCE_MS = 300;
+
+      // === Theme ===
+      let currentTheme = localStorage.getItem("sanctum_theme") || "dark";
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      function toggleTheme() {
+        currentTheme = currentTheme === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", currentTheme);
+        localStorage.setItem("sanctum_theme", currentTheme);
+      }
+
+      // === Crypto ===
+      function buf2hex(buf) {
+        return [...new Uint8Array(buf)]
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+      }
+      function hex2buf(hex) {
+        return new Uint8Array(hex.match(/.{2}/g).map((b) => parseInt(b, 16)));
+      }
+      function buf2b64(buf) {
+        const bytes = new Uint8Array(buf);
+        let s = "";
+        for (let i = 0; i < bytes.length; i++)
+          s += String.fromCharCode(bytes[i]);
+        return btoa(s);
+      }
+      function b642buf(b64) {
+        return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      }
+
+      async function hashPass(pass) {
+        const enc = new TextEncoder().encode(pass);
+        return buf2hex(await crypto.subtle.digest("SHA-256", enc));
+      }
+
+      const PBKDF2_ITERATIONS = 600000;
+      const PBKDF2_ITERATIONS_LEGACY = 100000;
+
+      async function deriveKey(pass, saltHex, iterations = PBKDF2_ITERATIONS) {
+        const enc = new TextEncoder().encode(pass);
+        const keyMaterial = await crypto.subtle.importKey(
+          "raw",
+          enc,
+          "PBKDF2",
+          false,
+          ["deriveKey"],
+        );
+        const salt = hex2buf(saltHex.slice(0, 32));
+        return crypto.subtle.deriveKey(
+          { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+          keyMaterial,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt"],
+        );
+      }
+
+      async function encrypt(data, key) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const enc = new TextEncoder().encode(JSON.stringify(data));
+        const ct = await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv },
+          key,
+          enc,
+        );
+        return buf2b64(iv) + "." + buf2b64(ct);
+      }
+      async function decrypt(blob, key) {
+        const [ivB64, ctB64] = blob.split(".");
+        const pt = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: b642buf(ivB64) },
+          key,
+          b642buf(ctB64),
+        );
+        return JSON.parse(new TextDecoder().decode(pt));
+      }
+      async function encryptMedia(str, key) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const enc = new TextEncoder().encode(str);
+        const ct = await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv },
+          key,
+          enc,
+        );
+        return buf2b64(iv) + "." + buf2b64(ct);
+      }
+      async function decryptMedia(blob, key) {
+        const [ivB64, ctB64] = blob.split(".");
+        const pt = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: b642buf(ivB64) },
+          key,
+          b642buf(ctB64),
+        );
+        return new TextDecoder().decode(pt);
+      }
+
+      // === State ===
+      const CATEGORIES = [
+        "thought",
+        "reflection",
+        "poem",
+        "story",
+        "lyric",
+        "sketch",
+        "sound",
+        "note",
+      ];
+      let state = {
+        entries: [],
+        mediaStore: {},
+        key: null,
+        legacyKey: null,
+        editingId: null,
+        filter: null,
+        searchTerm: "",
+        hash: null,
+      };
+      let pendingMedia = [];
+      let billboardCategory = null;
+
+      // === Router ===
+      function route() {
+        const hash = location.hash;
+        const loginEl = document.getElementById("login-screen");
+        const billboardEl = document.getElementById("billboard-view");
+        const appEl = document.getElementById("app");
+        loginEl.classList.add("hidden");
+        billboardEl.classList.add("hidden");
+        appEl.classList.add("hidden");
+        appEl.classList.remove("fade-in");
+        if (hash === "#/journal") {
+          if (state.key) {
+            appEl.classList.remove("hidden");
+            requestAnimationFrame(() => appEl.classList.add("fade-in"));
+            render();
+          } else {
+            location.hash = "#/login";
+          }
+        } else if (hash === "#/login") {
+          loginEl.classList.remove("hidden");
+        } else {
+          billboardEl.classList.remove("hidden");
+          loadBillboard();
+        }
+      }
+
+      // === API (MongoDB sync) ===
+      const API = (() => {
+        const base = "/api/vault";
+        async function req(method, path, body) {
+          try {
+            const opts = {
+              method,
+              headers: { "Content-Type": "application/json" },
+            };
+            if (body) opts.body = JSON.stringify(body);
+            const res = await fetch(base + path, opts);
+            if (!res.ok && res.status !== 404) throw new Error(res.statusText);
+            return res.json();
+          } catch {
+            return null;
+          }
+        }
+        return {
+          check: (h) => req("GET", `/${h}`),
+          load: (h) => req("GET", `/${h}/data`),
+          save: (h, data, name) => req("PUT", `/${h}`, { data, name }),
+          del: (h) => req("DELETE", `/${h}`),
+          saveMedia: (h, id, data) => req("PUT", `/${h}/media/${id}`, { data }),
+          loadMedia: (h, id) => req("GET", `/${h}/media/${id}`),
+          delMedia: (h, id) => req("DELETE", `/${h}/media/${id}`),
+          delAllMedia: (h) => req("DELETE", `/${h}/media`),
+          listMedia: (h) => req("GET", `/${h}/media`),
+          publish: (h, entryId, body) =>
+            req("POST", `/${h}/publish/${entryId}`, body),
+          updatePublished: (h, entryId, body) =>
+            req("PUT", `/${h}/publish/${entryId}`, body),
+          unpublish: (h, entryId) => req("DELETE", `/${h}/publish/${entryId}`),
+          listPublished: (h) => req("GET", `/${h}/published`),
+        };
+      })();
+
+      const PublicAPI = (() => {
+        const base = "/api/public";
+        async function req(path) {
+          try {
+            const res = await fetch(base + path);
+            if (!res.ok && res.status !== 404) throw new Error(res.statusText);
+            return res.json();
+          } catch {
+            return null;
+          }
+        }
+        return {
+          posts: (cat) =>
+            req("/posts" + (cat ? `?category=${encodeURIComponent(cat)}` : "")),
+          post: (id) => req(`/posts/${encodeURIComponent(id)}`),
+          media: (pid, mid) =>
+            req(`/media/${encodeURIComponent(pid)}/${encodeURIComponent(mid)}`),
+        };
+      })();
+
+      const mediaLoading = {};
+
+      // === Billboard ===
+      async function loadBillboard() {
+        const postsEl = document.getElementById("billboard-posts");
+        const navEl = document.getElementById("billboard-nav");
+        postsEl.innerHTML = `<div class="empty-state" style="padding:40px 0">loading...</div>`;
+        const result = await PublicAPI.posts(billboardCategory);
+        if (!result) {
+          postsEl.innerHTML = `<div class="empty-state">could not load posts</div>`;
+          return;
+        }
+        const posts = result.posts || [];
+        let navHtml = `<button class="cat-pill${!billboardCategory ? " active" : ""}" data-bcat="">all</button>`;
+        CATEGORIES.forEach((c) => {
+          navHtml += `<button class="cat-pill${billboardCategory === c ? " active" : ""}" data-bcat="${c}">${c}</button>`;
+        });
+        navEl.innerHTML = navHtml;
+        if (!posts.length) {
+          postsEl.innerHTML = `<div class="empty-state">nothing here yet</div>`;
+          return;
+        }
+        postsEl.innerHTML = posts
+          .map((p) => {
+            const excerpt =
+              (p.content || "").length > EXCERPT_LENGTH
+                ? p.content.slice(0, EXCERPT_LENGTH) + "..."
+                : p.content || "";
+            return `<div class="entry-card billboard-card" data-post-id="${escHtml(p.postId)}" tabindex="0" role="button" aria-label="${escHtml(p.title || "Untitled")}">
+      <div class="entry-meta"><span class="entry-date">${formatDate(p.publishedAt)}</span><span class="entry-category">${escHtml(p.category)}</span></div>
+      ${p.title ? `<div class="entry-title">${escHtml(p.title)}</div>` : ""}
+      <div class="entry-excerpt">${escHtml(excerpt)}</div>
+    </div>`;
+          })
+          .join("");
+      }
+
+      async function openPublicPost(postId) {
+        const result = await PublicAPI.post(postId);
+        if (!result || !result.post) return;
+        const p = result.post;
+        const content = document.getElementById("lightbox-content");
+        const lb = document.getElementById("lightbox");
+        content.innerHTML = `<div style="color:var(--ink-dim);font-style:italic;padding:20px">loading...</div>`;
+        lb.classList.add("show");
+        let mediaHtml = "";
+        for (const mid of p.media || []) {
+          const mResult = await PublicAPI.media(postId, mid);
+          if (mResult && mResult.data) {
+            const d = mResult.data;
+            if (d.startsWith("data:image"))
+              mediaHtml += `<img src="${d}" alt="" style="max-width:100%;border-radius:0.5rem;margin-top:12px">`;
+            else if (d.startsWith("data:audio"))
+              mediaHtml += `<audio controls src="${d}" style="width:100%;margin-top:12px"></audio>`;
+            else if (d.startsWith("data:video"))
+              mediaHtml += `<video controls src="${d}" style="max-width:100%;border-radius:0.5rem;margin-top:12px"></video>`;
+          }
+        }
+        content.innerHTML = `<div style="max-width:560px;width:100%;max-height:80vh;overflow-y:auto;padding:32px 28px;background:var(--glass-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--glass-border);border-radius:1.25rem;box-shadow:0 8px 40px var(--gold-glow)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <span class="entry-category">${escHtml(p.category)}</span>
+            <span class="entry-date">${formatDate(p.publishedAt)}</span>
+          </div>
+          ${p.title ? `<div class="entry-title" style="font-size:1.5rem;margin-bottom:12px">${escHtml(p.title)}</div>` : ""}
+          <div style="white-space:pre-wrap;line-height:1.8;color:var(--ink)">${escHtml(p.content || "")}</div>
+          ${mediaHtml}
+        </div>`;
+        trapFocus(lb, closeLightbox);
+      }
+      async function loadMediaItem(mediaId) {
+        if (state.mediaStore[mediaId]) return state.mediaStore[mediaId];
+        if (state.mediaStore[mediaId] === null) return null; // already failed
+        if (mediaLoading[mediaId]) return mediaLoading[mediaId];
+        mediaLoading[mediaId] = (async () => {
+          const result = await API.loadMedia(state.hash, mediaId);
+          if (!result || !result.data) {
+            state.mediaStore[mediaId] = null;
+            return null;
+          }
+          let dataUri;
+          try {
+            dataUri = await decryptMedia(result.data, state.key);
+          } catch {
+            if (!state.legacyKey) {
+              state.mediaStore[mediaId] = null;
+              return null;
+            }
+            dataUri = await decryptMedia(result.data, state.legacyKey);
+            const reEncrypted = await encryptMedia(dataUri, state.key);
+            await API.saveMedia(state.hash, mediaId, reEncrypted);
+          }
+          state.mediaStore[mediaId] = dataUri;
+          return dataUri;
+        })().finally(() => {
+          delete mediaLoading[mediaId];
+        });
+        return mediaLoading[mediaId];
+      }
+
+      async function saveData() {
+        const encrypted = await encrypt({ entries: state.entries }, state.key);
+        let localOk = true,
+          remoteOk = true;
+        try {
+          localStorage.setItem("sanctum_data", encrypted);
+        } catch (e) {
+          if (e.name === "QuotaExceededError") localOk = false;
+        }
+        const result = await API.save(
+          state.hash,
+          encrypted,
+          localStorage.getItem("sanctum_name") || "",
+        );
+        if (!result || !result.ok) remoteOk = false;
+        if (!localOk && !remoteOk)
+          alert(
+            "warning: failed to save both locally and remotely — check your connection",
+          );
+        else if (!localOk)
+          alert(
+            "local storage is full — your data is saved to the cloud, but offline backup is unavailable",
+          );
+      }
+      async function saveAndRender() {
+        await saveData();
+        render();
+      }
+
+      // === Auth ===
+      let loginMode = null;
+      function setLoginMode(mode) {
+        loginMode = mode;
+        const $ = (id) => document.getElementById(id);
+        $("login-chooser").classList.add("hidden");
+        const form = $("login-form");
+        form.classList.remove("hidden", "mode-create", "mode-unlock");
+        form.classList.add("mode-" + mode);
+        const isCreate = mode === "create";
+        $("login-subtitle").textContent = isCreate
+          ? "choose a passphrase for your new vault"
+          : "enter your passphrase to unlock";
+        $("login-submit").textContent = isCreate ? "create vault" : "unlock";
+        $("confirm-passphrase").required = isCreate;
+        $("login-back").classList.toggle(
+          "hidden",
+          !isCreate && !!localStorage.getItem("sanctum_hash"),
+        );
+        if (isCreate) $("login-back").classList.remove("hidden");
+        $("passphrase-input").focus();
+        $("login-error").textContent = "";
+      }
+
+      async function handleLogin(e) {
+        e.preventDefault();
+        const pass = document.getElementById("passphrase-input").value;
+        const errEl = document.getElementById("login-error");
+        const btn = document.getElementById("login-submit");
+        if (!pass) {
+          errEl.textContent = "enter a passphrase";
+          return;
+        }
+        if (
+          loginMode === "create" &&
+          document.getElementById("confirm-passphrase").value !== pass
+        ) {
+          errEl.textContent = "passphrases do not match";
+          return;
+        }
+        errEl.textContent = "";
+        btn.classList.add("unlocking");
+        btn.textContent =
+          loginMode === "create" ? "creating..." : "unlocking...";
+        function resetBtn() {
+          btn.classList.remove("unlocking");
+          btn.textContent = loginMode === "create" ? "create vault" : "unlock";
+        }
+        try {
+          const hash = await hashPass(pass);
+          state.hash = hash;
+          const remote = await API.check(hash);
+          const existsLocal = localStorage.getItem("sanctum_hash") === hash;
+          const existsRemote = remote && remote.exists;
+
+          if (loginMode === "create") {
+            if (existsLocal || existsRemote) {
+              errEl.textContent =
+                "a vault with this passphrase already exists — try unlocking instead";
+              resetBtn();
+              return;
+            }
+            if (remote === null) {
+              errEl.textContent = "cannot verify vault — check your connection";
+              resetBtn();
+              return;
+            }
+            localStorage.setItem("sanctum_hash", hash);
+            state.key = await deriveKey(pass, hash);
+            state.entries = [];
+            state.mediaStore = {};
+            await saveData();
+          } else {
+            if (!existsLocal && !existsRemote) {
+              errEl.textContent =
+                "no vault found — did you mean to create one?";
+              resetBtn();
+              return;
+            }
+            if (existsLocal && localStorage.getItem("sanctum_hash") !== hash) {
+              errEl.textContent = "wrong passphrase";
+              resetBtn();
+              return;
+            }
+            if (!existsLocal) localStorage.setItem("sanctum_hash", hash);
+            let migrateMedia = null;
+            let needsReEncrypt = false;
+            state.key = await deriveKey(pass, hash);
+            // Try decrypt with current key, fall back to legacy iterations
+            async function tryDecrypt(blob) {
+              try {
+                return await decrypt(blob, state.key);
+              } catch {
+                state.legacyKey =
+                  state.legacyKey ||
+                  (await deriveKey(pass, hash, PBKDF2_ITERATIONS_LEGACY));
+                needsReEncrypt = true;
+                return await decrypt(blob, state.legacyKey);
+              }
+            }
+            function applyData(data, name) {
+              state.entries = data.entries || [];
+              if (data.mediaStore && Object.keys(data.mediaStore).length > 0)
+                migrateMedia = data.mediaStore;
+              if (name) localStorage.setItem("sanctum_name", name);
+            }
+            let loaded = false;
+            if (existsRemote) {
+              const rd = await API.load(hash);
+              if (rd && rd.data) {
+                try {
+                  applyData(await tryDecrypt(rd.data), rd.name);
+                  loaded = true;
+                } catch {
+                  /* try local */
+                }
+              }
+            }
+            if (!loaded) {
+              const blob = localStorage.getItem("sanctum_data");
+              if (blob) {
+                applyData(await tryDecrypt(blob));
+                if (!existsRemote)
+                  await API.save(
+                    hash,
+                    blob,
+                    localStorage.getItem("sanctum_name") || "",
+                  );
+              }
+            }
+            if (needsReEncrypt) await saveData();
+            if (migrateMedia) {
+              for (const [id, dataUri] of Object.entries(migrateMedia)) {
+                state.mediaStore[id] = dataUri;
+                await API.saveMedia(
+                  hash,
+                  id,
+                  await encryptMedia(dataUri, state.key),
+                );
+              }
+              await saveData();
+            }
+          }
+          const pubResult = await API.listPublished(hash);
+          if (pubResult && pubResult.ids) {
+            const pubSet = new Set(pubResult.ids);
+            state.entries.forEach((e) => {
+              e.published = pubSet.has(e.id);
+            });
+          }
+          location.hash = "#/journal";
+          route();
+        } catch (err) {
+          resetBtn();
+          errEl.textContent =
+            err instanceof DOMException
+              ? "wrong passphrase — decryption failed"
+              : err instanceof TypeError || err?.message?.includes("fetch")
+                ? "cannot reach server — check your connection"
+                : "error — try again";
+        }
+      }
+
+      // === Rendering ===
+      function escHtml(s) {
+        const d = document.createElement("div");
+        d.textContent = s;
+        return d.innerHTML;
+      }
+
+      function formatDate(ts) {
+        return new Date(ts).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+      }
+
+      function renderNav() {
+        const nav = document.getElementById("category-nav");
+        let html = `<button class="cat-pill${!state.filter ? " active" : ""}" data-cat="">all</button>`;
+        CATEGORIES.forEach((c) => {
+          html += `<button class="cat-pill${state.filter === c ? " active" : ""}" data-cat="${c}">${c}</button>`;
+        });
+        html += `<label for="search-input" class="sr-only">Search entries</label><input type="text" id="search-input" placeholder="search..." value="${escHtml(state.searchTerm)}">`;
+        nav.innerHTML = html;
+        document
+          .getElementById("search-input")
+          .addEventListener("input", onSearch);
+      }
+
+      function mediaThumb(id, data) {
+        if (data.startsWith("data:image"))
+          return `<img class="entry-thumb" data-media="${id}" src="${data}" alt="">`;
+        const icon = data.startsWith("data:video") ? "&#9654;" : "&#9835;";
+        return `<div class="entry-thumb" data-media="${id}">${icon}</div>`;
+      }
+      function renderEntries() {
+        const view = document.getElementById("journal-view");
+        let filtered = state.entries
+          .slice()
+          .sort((a, b) => b.timestamp - a.timestamp);
+        if (state.filter)
+          filtered = filtered.filter((e) => e.category === state.filter);
+        if (state.searchTerm) {
+          const q = state.searchTerm.toLowerCase();
+          filtered = filtered.filter(
+            (e) =>
+              (e.title || "").toLowerCase().includes(q) ||
+              (e.content || "").toLowerCase().includes(q),
+          );
+        }
+        if (!filtered.length) {
+          view.innerHTML = `<div class="empty-state">${state.entries.length ? "no matches found" : "your journal is empty — tap + to begin"}</div>`;
+          return;
+        }
+        view.innerHTML = filtered
+          .map((e) => {
+            const excerpt =
+              (e.content || "").length > EXCERPT_LENGTH
+                ? e.content.slice(0, EXCERPT_LENGTH) + "..."
+                : e.content || "";
+            const thumbs = (e.media || [])
+              .slice(0, 4)
+              .map((id) => {
+                const data = state.mediaStore[id];
+                if (data === undefined) {
+                  loadMediaItem(id).then((d) => {
+                    const el = document.querySelector(
+                      `.entry-thumb[data-media="${id}"]`,
+                    );
+                    if (el && d) el.outerHTML = mediaThumb(id, d);
+                  });
+                  return `<div class="entry-thumb" data-media="${id}"></div>`;
+                }
+                return data ? mediaThumb(id, data) : "";
+              })
+              .join("");
+            return `<div class="entry-card" data-id="${e.id}" tabindex="0" role="button" aria-label="${escHtml(e.title || "Untitled")} — ${escHtml(e.category)}">
+      <div class="entry-meta"><span class="entry-date">${formatDate(e.updatedAt || e.timestamp)}${e.updatedAt ? " (edited)" : ""}</span><span class="entry-category">${escHtml(e.category)}</span>${e.published ? '<span class="published-badge">public</span>' : ""}</div>
+      ${e.title ? `<div class="entry-title">${escHtml(e.title)}</div>` : ""}
+      <div class="entry-excerpt">${escHtml(excerpt)}</div>
+      ${thumbs ? `<div class="entry-thumbs">${thumbs}</div>` : ""}
+    </div>`;
+          })
+          .join("");
+      }
+
+      function render() {
+        const name = localStorage.getItem("sanctum_name");
+        document.getElementById("app-title").textContent = name
+          ? `${name}'s sanctum`
+          : "sanctum";
+        document.getElementById("name-input").value = name || "";
+        renderNav();
+        renderEntries();
+      }
+
+      // === Compose & Media ===
+      function openCompose(id) {
+        state.editingId = id || null;
+        pendingMedia = [];
+        const modal = document.getElementById("compose-modal");
+        const entry = id && state.entries.find((e) => e.id === id);
+        if (id && !entry) return;
+        document.getElementById("compose-title").textContent = entry
+          ? "edit entry"
+          : "new entry";
+        document.getElementById("entry-title").value = entry
+          ? entry.title || ""
+          : "";
+        document.getElementById("entry-category").value = entry
+          ? entry.category
+          : "thought";
+        document.getElementById("entry-content").value = entry
+          ? entry.content || ""
+          : "";
+        if (entry) pendingMedia = (entry.media || []).slice();
+        document
+          .getElementById("compose-delete")
+          .classList.toggle("hidden", !entry);
+        const publishCb = document.getElementById("entry-publish");
+        publishCb.checked = !!(entry && entry.published);
+        document
+          .getElementById("publish-warning")
+          .classList.toggle("hidden", !publishCb.checked);
+        renderMediaPreview();
+        modal.classList.add("show");
+        trapFocus(modal, closeCompose);
+        requestAnimationFrame(() =>
+          document.getElementById("entry-title").focus(),
+        );
+      }
+      function closeCompose() {
+        state.editingId = null;
+        pendingMedia = [];
+        const modal = document.getElementById("compose-modal");
+        modal.classList.remove("show");
+        releaseFocus(modal);
+        document.getElementById("media-upload").value = "";
+      }
+
+      function renderMediaPreview() {
+        const container = document.getElementById("media-preview");
+        container.innerHTML = pendingMedia
+          .map((id) => {
+            const data = state.mediaStore[id];
+            const rmBtn = `<button class="remove-media" data-media="${id}">&times;</button>`;
+            if (data === undefined) {
+              loadMediaItem(id).then(() => renderMediaPreview());
+              return `<div class="media-preview-item"><div class="media-preview-fill"></div>${rmBtn}</div>`;
+            }
+            if (!data)
+              return `<div class="media-preview-item"><div class="media-preview-fill" style="color:var(--ink-dim);font-size:0.8rem">failed</div>${rmBtn}</div>`;
+            const inner = data.startsWith("data:image")
+              ? `<img src="${data}" alt="">`
+              : `<div class="media-preview-fill">${data.startsWith("data:video") ? "&#9654;" : "&#9835;"}</div>`;
+            return `<div class="media-preview-item">${inner}${rmBtn}</div>`;
+          })
+          .join("");
+      }
+
+      function handleMediaUpload(e) {
+        const files = Array.from(e.target.files);
+        files.forEach((file) => {
+          if (file.size > MAX_FILE_SIZE) {
+            alert("File too large (max 12MB)");
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const id =
+              "media_" +
+              Date.now() +
+              "_" +
+              Math.random().toString(36).slice(2, 8);
+            const dataUri = reader.result;
+            state.mediaStore[id] = dataUri;
+            pendingMedia.push(id);
+            renderMediaPreview();
+            const encData = await encryptMedia(dataUri, state.key);
+            const result = await API.saveMedia(state.hash, id, encData);
+            if (!result || !result.ok)
+              alert("failed to save media — check your connection");
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function saveEntry() {
+        const title = document.getElementById("entry-title").value.trim();
+        const category = document.getElementById("entry-category").value;
+        const content = document.getElementById("entry-content").value.trim();
+        if (!content && !title) return;
+        if (state.editingId) {
+          const entry = state.entries.find((e) => e.id === state.editingId);
+          if (entry) {
+            const oldMedia = (entry.media || []).filter(
+              (id) => !pendingMedia.includes(id),
+            );
+            for (const id of oldMedia) {
+              await API.delMedia(state.hash, id);
+              delete state.mediaStore[id];
+            }
+            entry.title = title;
+            entry.category = category;
+            entry.content = content;
+            entry.media = pendingMedia;
+            entry.updatedAt = Date.now();
+          }
+        } else {
+          state.entries.push({
+            id:
+              "entry_" +
+              Date.now() +
+              "_" +
+              Math.random().toString(36).slice(2, 8),
+            title,
+            category,
+            content,
+            media: pendingMedia,
+            timestamp: Date.now(),
+          });
+        }
+        // Handle publish toggle
+        const publishCb = document.getElementById("entry-publish");
+        const currentEntry = state.editingId
+          ? state.entries.find((e) => e.id === state.editingId)
+          : state.entries[state.entries.length - 1];
+        if (publishCb.checked && currentEntry) {
+          const mediaPayload = [];
+          for (const mid of currentEntry.media || []) {
+            const d = state.mediaStore[mid];
+            if (d) mediaPayload.push({ mediaId: mid, data: d });
+          }
+          const body = {
+            title: currentEntry.title,
+            category: currentEntry.category,
+            content: currentEntry.content,
+            media: mediaPayload,
+          };
+          if (currentEntry.published) {
+            await API.updatePublished(state.hash, currentEntry.id, body);
+          } else {
+            await API.publish(state.hash, currentEntry.id, body);
+          }
+          currentEntry.published = true;
+        } else if (
+          !publishCb.checked &&
+          currentEntry &&
+          currentEntry.published
+        ) {
+          await API.unpublish(state.hash, currentEntry.id);
+          currentEntry.published = false;
+        }
+        closeCompose();
+        await saveAndRender();
+      }
+
+      async function deleteEntry(id) {
+        showConfirm("delete this entry?", async () => {
+          const entry = state.entries.find((e) => e.id === id);
+          if (entry && entry.published)
+            await API.unpublish(state.hash, entry.id);
+          if (entry)
+            for (const mid of entry.media || []) {
+              await API.delMedia(state.hash, mid);
+              delete state.mediaStore[mid];
+            }
+          state.entries = state.entries.filter((e) => e.id !== id);
+          closeCompose();
+          await saveAndRender();
+        });
+      }
+
+      async function openLightbox(mediaId) {
+        const content = document.getElementById("lightbox-content");
+        const lb = document.getElementById("lightbox");
+        let data = state.mediaStore[mediaId];
+        if (!data) {
+          content.innerHTML = `<div style="color:var(--ink-dim);font-style:italic">loading...</div>`;
+          lb.classList.add("show");
+          data = await loadMediaItem(mediaId);
+          if (!data) {
+            lb.classList.remove("show");
+            return;
+          }
+        }
+        if (data.startsWith("data:image"))
+          content.innerHTML = `<img src="${data}" alt="">`;
+        else if (data.startsWith("data:audio"))
+          content.innerHTML = `<audio controls src="${data}"></audio>`;
+        else if (data.startsWith("data:video"))
+          content.innerHTML = `<video controls src="${data}"></video>`;
+        else return;
+        lb.classList.add("show");
+        trapFocus(lb, closeLightbox);
+      }
+      function closeLightbox() {
+        const lb = document.getElementById("lightbox");
+        lb.classList.remove("show");
+        releaseFocus(lb);
+      }
+
+      function updateName(e) {
+        localStorage.setItem("sanctum_name", e.target.value.trim());
+        render();
+      }
+      async function exportJournal() {
+        const btn = document.getElementById("export-btn");
+        btn.textContent = "exporting...";
+        btn.disabled = true;
+        const allIds = new Set();
+        state.entries.forEach((e) =>
+          (e.media || []).forEach((id) => allIds.add(id)),
+        );
+        for (const id of allIds)
+          if (!state.mediaStore[id]) await loadMediaItem(id);
+        const exportStore = {};
+        for (const id of allIds)
+          if (state.mediaStore[id]) exportStore[id] = state.mediaStore[id];
+        const blob = new Blob(
+          [
+            JSON.stringify(
+              { entries: state.entries, mediaStore: exportStore },
+              null,
+              2,
+            ),
+          ],
+          { type: "application/json" },
+        );
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `sanctum-export-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        btn.textContent = "export journal";
+        btn.disabled = false;
+      }
+      function importJournal() {
+        document.getElementById("import-file").click();
+      }
+
+      async function handleImport(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        showConfirm(
+          "import will replace all current data. continue?",
+          async () => {
+            try {
+              const data = JSON.parse(await file.text());
+              if (!Array.isArray(data.entries))
+                throw new Error("invalid format");
+              await API.delAllMedia(state.hash);
+              state.entries = data.entries;
+              state.mediaStore = data.mediaStore || {};
+              for (const [id, dataUri] of Object.entries(state.mediaStore))
+                await API.saveMedia(
+                  state.hash,
+                  id,
+                  await encryptMedia(dataUri, state.key),
+                );
+              await saveAndRender();
+            } catch (err) {
+              alert(
+                err instanceof SyntaxError || err.message === "invalid format"
+                  ? "invalid journal file — check the format and try again"
+                  : "import failed — " +
+                      (navigator.onLine
+                        ? err.message
+                        : "check your connection"),
+              );
+            }
+          },
+        );
+        e.target.value = "";
+      }
+      function clearAllData() {
+        showConfirm("permanently delete all entries and data?", async () => {
+          if (state.hash) {
+            await API.delAllMedia(state.hash);
+            await API.del(state.hash);
+          }
+          ["sanctum_data", "sanctum_hash", "sanctum_name"].forEach((k) =>
+            localStorage.removeItem(k),
+          );
+          location.reload();
+        });
+      }
+      let confirmCallback = null;
+      function showConfirm(msg, onConfirm) {
+        document.getElementById("confirm-message").textContent = msg;
+        confirmCallback = onConfirm;
+        const dialog = document.getElementById("confirm-dialog");
+        dialog.classList.add("show");
+        trapFocus(dialog, closeConfirm);
+        requestAnimationFrame(() =>
+          document.getElementById("confirm-cancel").focus(),
+        );
+      }
+      function closeConfirm() {
+        const dialog = document.getElementById("confirm-dialog");
+        dialog.classList.remove("show");
+        releaseFocus(dialog);
+        confirmCallback = null;
+      }
+      let searchTimeout;
+      function onSearch(e) {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+          state.searchTerm = e.target.value;
+          renderEntries();
+        }, SEARCH_DEBOUNCE_MS);
+      }
+
+      // === Focus Trap ===
+      function trapFocus(overlayEl, onClose) {
+        overlayEl._previousFocus = document.activeElement;
+        overlayEl._onClose = onClose || null;
+        const modal = overlayEl.querySelector(".modal");
+        if (!modal) return;
+        const focusable = modal.querySelectorAll(
+          'button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusable.length) focusable[0].focus();
+        // Remove any existing handler before adding new one
+        if (overlayEl._trapHandler) {
+          overlayEl.removeEventListener("keydown", overlayEl._trapHandler);
+        }
+        overlayEl._trapHandler = (e) => {
+          if (e.key === "Escape") {
+            if (overlayEl._onClose) overlayEl._onClose();
+            return;
+          }
+          if (e.key !== "Tab" || !focusable.length) return;
+          const first = focusable[0],
+            last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        };
+        overlayEl.addEventListener("keydown", overlayEl._trapHandler);
+      }
+      function releaseFocus(el) {
+        if (el._trapHandler) {
+          el.removeEventListener("keydown", el._trapHandler);
+          delete el._trapHandler;
+        }
+        if (el._previousFocus) {
+          el._previousFocus.focus();
+          el._previousFocus = null;
+        }
+      }
+
+      function updateConnectionStatus() {
+        const on = navigator.onLine;
+        const dot = document.getElementById("connection-dot");
+        const text = document.getElementById("connection-text");
+        if (dot) dot.classList.toggle("offline", !on);
+        if (text) text.textContent = on ? "online" : "offline";
+      }
+      window.addEventListener("online", updateConnectionStatus);
+      window.addEventListener("offline", updateConnectionStatus);
+      // === Events ===
+      function on(id, evt, fn) {
+        document.getElementById(id).addEventListener(evt, fn);
+      }
+      on("login-form", "submit", handleLogin);
+      on("choose-create", "click", () => setLoginMode("create"));
+      on("choose-unlock", "click", () => setLoginMode("unlock"));
+      on("login-back", "click", () => {
+        document.getElementById("login-form").classList.add("hidden");
+        document.getElementById("login-chooser").classList.remove("hidden");
+        document.getElementById("login-subtitle").textContent =
+          "your private journal, encrypted";
+        document.getElementById("login-error").textContent = "";
+        document.getElementById("passphrase-input").value = "";
+        document.getElementById("confirm-passphrase").value = "";
+        loginMode = null;
+      });
+      on("theme-toggle", "click", toggleTheme);
+      on("settings-toggle", "click", () => {
+        const showing = !document
+          .getElementById("settings-view")
+          .classList.contains("hidden");
+        ["settings-view"].forEach((id) =>
+          document.getElementById(id).classList.toggle("hidden", showing),
+        );
+        ["journal-view", "compose-btn", "category-nav"].forEach((id) =>
+          document.getElementById(id).classList.toggle("hidden", !showing),
+        );
+      });
+      on("category-nav", "click", (e) => {
+        if (e.target.classList.contains("cat-pill")) {
+          state.filter = e.target.dataset.cat || null;
+          renderNav();
+          renderEntries();
+        }
+      });
+      on("compose-btn", "click", () => openCompose());
+      on("compose-cancel", "click", closeCompose);
+      on("compose-save", "click", saveEntry);
+      on("compose-delete", "click", () => {
+        if (state.editingId) deleteEntry(state.editingId);
+      });
+      on("media-upload", "change", handleMediaUpload);
+      on("media-preview", "click", async (e) => {
+        const btn = e.target.closest(".remove-media");
+        if (btn) {
+          const id = btn.dataset.media;
+          pendingMedia = pendingMedia.filter((m) => m !== id);
+          renderMediaPreview();
+          try {
+            const result = await API.delMedia(state.hash, id);
+            if (result && result.ok) delete state.mediaStore[id];
+            else throw new Error();
+          } catch {
+            pendingMedia.push(id);
+            renderMediaPreview();
+            alert("failed to remove media — check your connection");
+          }
+          return;
+        }
+        const item = e.target.closest(".media-preview-item");
+        if (item) {
+          const rmBtn = item.querySelector(".remove-media");
+          if (rmBtn) openLightbox(rmBtn.dataset.media);
+        }
+      });
+      on("journal-view", "keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          const card = e.target.closest(".entry-card");
+          if (card) {
+            e.preventDefault();
+            openCompose(card.dataset.id);
+          }
+        }
+      });
+      on("journal-view", "click", (e) => {
+        const thumb = e.target.closest(".entry-thumb");
+        if (thumb && thumb.dataset.media) {
+          openLightbox(thumb.dataset.media);
+          return;
+        }
+        const card = e.target.closest(".entry-card");
+        if (card) openCompose(card.dataset.id);
+      });
+      on("lightbox", "click", (e) => {
+        if (
+          e.target === e.currentTarget ||
+          e.target === document.getElementById("lightbox-content")
+        )
+          closeLightbox();
+      });
+      on("name-input", "input", updateName);
+      on("export-btn", "click", exportJournal);
+      on("import-btn", "click", importJournal);
+      on("import-file", "change", handleImport);
+      on("clear-btn", "click", clearAllData);
+      on("confirm-cancel", "click", closeConfirm);
+      on("confirm-ok", "click", () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirm();
+      });
+      on("compose-modal", "click", (e) => {
+        if (e.target === e.currentTarget) closeCompose();
+      });
+      on("confirm-dialog", "click", (e) => {
+        if (e.target === e.currentTarget) closeConfirm();
+      });
+      on("entry-publish", "change", (e) => {
+        document
+          .getElementById("publish-warning")
+          .classList.toggle("hidden", !e.target.checked);
+      });
+      document
+        .getElementById("billboard-nav")
+        .addEventListener("click", (e) => {
+          if (e.target.classList.contains("cat-pill")) {
+            billboardCategory = e.target.dataset.bcat || null;
+            loadBillboard();
+          }
+        });
+      document
+        .getElementById("billboard-posts")
+        .addEventListener("click", (e) => {
+          const card = e.target.closest(".billboard-card");
+          if (card && card.dataset.postId) openPublicPost(card.dataset.postId);
+        });
+      document
+        .getElementById("billboard-posts")
+        .addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            const card = e.target.closest(".billboard-card");
+            if (card && card.dataset.postId) {
+              e.preventDefault();
+              openPublicPost(card.dataset.postId);
+            }
+          }
+        });
+
+      // Returning user: skip chooser, go straight to unlock
+      if (localStorage.getItem("sanctum_hash")) setLoginMode("unlock");
+      window.addEventListener("hashchange", route);
+      route();
+    </script>
+  </body>
+</html>
