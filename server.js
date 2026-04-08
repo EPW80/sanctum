@@ -125,9 +125,9 @@ const postSchema = new mongoose.Schema({
   category: { type: String, enum: CATEGORIES, default: "note" },
   content: { type: String, required: true },
   media: [{
-    id: String,
-    type: String,
-    data: String,
+    id: { type: String },
+    type: { type: String },
+    data: { type: String },
   }],
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
