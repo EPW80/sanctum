@@ -477,7 +477,7 @@
         <div class="container">
           <h1><a href="#/" id="site-title">exxk</a></h1>
           <div class="header-actions">
-            <button class="icon-btn" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme">☽</button>
+            <button id="btn-theme-board" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">☽</button>
           </div>
         </div>
       </header>
@@ -491,7 +491,7 @@
     <!-- Single Post View -->
     <div id="post-view" class="hidden">
       <div class="container">
-        <button class="post-back" onclick="location.hash='#/'">&larr; back</button>
+        <button id="btn-post-back" class="post-back">&larr; back</button>
         <div id="post-content"></div>
       </div>
     </div>
@@ -502,8 +502,8 @@
         <div class="container">
           <h1><a href="#/">exxk</a></h1>
           <div class="header-actions">
-            <button class="icon-btn" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme">☽</button>
-            <button class="icon-btn" onclick="adminLogout()" title="Log out" aria-label="Log out">✕</button>
+            <button id="btn-theme-admin" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">☽</button>
+            <button id="btn-admin-logout" class="icon-btn" title="Log out" aria-label="Log out">✕</button>
           </div>
         </div>
       </header>
@@ -511,7 +511,7 @@
         <!-- Admin login -->
         <div id="admin-login" class="admin-login">
           <h2>admin</h2>
-          <form onsubmit="return adminAuth(event)">
+          <form id="form-admin-login">
             <input type="password" id="admin-token-input" placeholder="enter token" autocomplete="off" />
             <div id="admin-login-error" class="error-msg hidden"></div>
             <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px">enter</button>
@@ -521,7 +521,7 @@
         <div id="admin-panel" class="hidden">
           <div class="admin-toolbar">
             <h2>posts</h2>
-            <button class="btn btn-primary" onclick="showCompose()">+ new post</button>
+            <button id="btn-new-post" class="btn btn-primary">+ new post</button>
           </div>
           <div id="admin-post-list"></div>
           <!-- Compose form (inline, shown/hidden) -->
@@ -550,17 +550,17 @@
             </div>
             <div class="form-group">
               <label>media</label>
-              <div class="media-upload-area" id="media-upload-area" onclick="document.getElementById('media-file-input').click()">
+              <div class="media-upload-area" id="media-upload-area">
                 click to upload images, audio, or video (max 12MB each)
               </div>
-              <input type="file" id="media-file-input" class="hidden" accept="image/*,audio/*,video/*" multiple onchange="handleMediaUpload(event)" />
+              <input type="file" id="media-file-input" class="hidden" accept="image/*,audio/*,video/*" multiple />
               <div class="media-preview-strip" id="media-preview"></div>
             </div>
             <div id="compose-error" class="error-msg hidden"></div>
             <div class="form-actions">
-              <button class="btn btn-primary" onclick="savePost()">save</button>
-              <button class="btn" onclick="hideCompose()">cancel</button>
-              <button class="btn btn-danger" id="compose-delete-btn" onclick="deleteEditingPost()">delete</button>
+              <button id="btn-save" class="btn btn-primary">save</button>
+              <button id="btn-cancel-compose" class="btn">cancel</button>
+              <button class="btn btn-danger" id="compose-delete-btn">delete</button>
             </div>
           </div>
         </div>
@@ -573,7 +573,7 @@
         <p id="confirm-msg"></p>
         <div class="form-actions">
           <button class="btn btn-danger" id="confirm-yes">yes</button>
-          <button class="btn" onclick="closeConfirm()">cancel</button>
+          <button id="btn-confirm-cancel" class="btn">cancel</button>
         </div>
       </div>
     </div>
@@ -667,9 +667,9 @@
 
     function renderCategoryNav() {
       const nav = document.getElementById("cat-nav");
-      const pills = [`<button class="cat-pill${!state.category ? " active" : ""}" onclick="filterCat(null)">all</button>`];
+      const pills = [`<button class="cat-pill${!state.category ? " active" : ""}" data-cat="">all</button>`];
       CATEGORIES.forEach(c => {
-        pills.push(`<button class="cat-pill${state.category === c ? " active" : ""}" onclick="filterCat('${c}')">${escHtml(c)}</button>`);
+        pills.push(`<button class="cat-pill${state.category === c ? " active" : ""}" data-cat="${escHtml(c)}">${escHtml(c)}</button>`);
       });
       nav.innerHTML = pills.join("");
     }
@@ -801,8 +801,8 @@
             <span>${escHtml(p.category)} · ${formatDate(p.createdAt)}</span>
           </div>
           <div class="admin-post-actions">
-            <button class="btn btn-sm" onclick="editPost('${escHtml(p.postId)}')">edit</button>
-            <button class="btn btn-sm btn-danger" onclick="confirmDeletePost('${escHtml(p.postId)}')">delete</button>
+            <button class="btn btn-sm" data-action="edit" data-postid="${escHtml(p.postId)}">edit</button>
+            <button class="btn btn-sm btn-danger" data-action="delete" data-postid="${escHtml(p.postId)}">delete</button>
           </div>
         </div>
       `).join("");
@@ -850,7 +850,7 @@
         } else {
           inner = `<div class="media-type-icon">▶</div>`;
         }
-        return `<div class="media-preview-item">${inner}<button class="media-remove" onclick="removeMedia(${i})">✕</button></div>`;
+        return `<div class="media-preview-item">${inner}<button class="media-remove" data-index="${i}">✕</button></div>`;
       }).join("");
     }
 
@@ -989,6 +989,39 @@
     // === Init ===
     window.addEventListener("hashchange", route);
     route();
+
+    // === Static element event listeners (replaces inline handlers) ===
+    document.getElementById("btn-theme-board").addEventListener("click", toggleTheme);
+    document.getElementById("btn-theme-admin").addEventListener("click", toggleTheme);
+    document.getElementById("btn-post-back").addEventListener("click", () => { location.hash = "#/"; });
+    document.getElementById("btn-admin-logout").addEventListener("click", adminLogout);
+    document.getElementById("form-admin-login").addEventListener("submit", adminAuth);
+    document.getElementById("btn-new-post").addEventListener("click", () => showCompose());
+    document.getElementById("media-upload-area").addEventListener("click", () => document.getElementById("media-file-input").click());
+    document.getElementById("media-file-input").addEventListener("change", handleMediaUpload);
+    document.getElementById("btn-save").addEventListener("click", savePost);
+    document.getElementById("btn-cancel-compose").addEventListener("click", hideCompose);
+    document.getElementById("compose-delete-btn").addEventListener("click", deleteEditingPost);
+    document.getElementById("btn-confirm-cancel").addEventListener("click", closeConfirm);
+
+    // === Event delegation for dynamically generated content ===
+    document.getElementById("cat-nav").addEventListener("click", (e) => {
+      const pill = e.target.closest(".cat-pill");
+      if (!pill) return;
+      filterCat(pill.dataset.cat || null);
+    });
+    document.getElementById("admin-post-list").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const id = btn.dataset.postid;
+      if (btn.dataset.action === "edit") editPost(id);
+      else if (btn.dataset.action === "delete") confirmDeletePost(id);
+    });
+    document.getElementById("media-preview").addEventListener("click", (e) => {
+      const btn = e.target.closest(".media-remove");
+      if (!btn) return;
+      removeMedia(parseInt(btn.dataset.index, 10));
+    });
     </script>
   </body>
 </html>

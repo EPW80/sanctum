@@ -5,11 +5,14 @@ const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
 const crypto = require("crypto");
+const fs = require("fs");
 
 const app = express();
 app.set("trust proxy", true);
 const PORT = process.env.PORT || 3000;
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
+
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf-8");
 
 // === Security Middleware ===
 app.use(
@@ -34,11 +37,17 @@ app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("X-Frame-Options", "DENY");
   res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  next();
+});
+
+function serveIndex(req, res) {
+  const nonce = crypto.randomBytes(16).toString("base64url");
+  const html = INDEX_HTML.replace("<script>", `<script nonce="${nonce}">`);
   res.set(
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      `script-src 'self' 'nonce-${nonce}'`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src https://fonts.gstatic.com",
       "img-src 'self' data:",
@@ -46,8 +55,12 @@ app.use((req, res, next) => {
       "connect-src 'self'",
     ].join("; "),
   );
-  next();
-});
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.send(html);
+}
+
+app.get("/", serveIndex);
+app.get("/index.html", serveIndex);
 
 // Rate limiting
 const readLimiter = rateLimit({
