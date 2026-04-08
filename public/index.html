@@ -906,9 +906,9 @@
       document.getElementById("confirm-msg").textContent = msg;
       confirmCallback = onConfirm;
       document.getElementById("confirm-yes").onclick = async () => {
+        const cb = confirmCallback;
         closeConfirm();
-        if (confirmCallback) await confirmCallback();
-        confirmCallback = null;
+        if (cb) await cb();
       };
       document.getElementById("confirm-overlay").classList.remove("hidden");
     }
