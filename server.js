@@ -68,6 +68,7 @@ const readLimiter = rateLimit({
   max: 200,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   message: { error: "too many requests — try again later" },
 });
 app.use("/api/", readLimiter);
@@ -77,6 +78,7 @@ const writeLimiter = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   message: { error: "too many write requests — try again later" },
 });
 
@@ -85,6 +87,7 @@ const authLimiter = rateLimit({
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   message: { error: "too many auth attempts — try again later" },
 });
 
