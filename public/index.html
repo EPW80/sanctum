@@ -674,8 +674,7 @@
 
     function filterCat(cat) {
       state.category = cat;
-      renderCategoryNav();
-      renderPostList();
+      loadBoard();
     }
 
     async function loadBoard() {
