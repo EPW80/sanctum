@@ -5,7 +5,7 @@
   "engines": {
     "node": ">=18"
   },
-  "description": "Private encrypted journal with MongoDB storage",
+  "description": "Personal content board with MongoDB storage",
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js"

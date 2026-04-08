@@ -1,50 +1,51 @@
 # exxk sanctum
 
-Private, encrypted personal journal and creative portfolio. Single-file HTML frontend with Node.js/Express + MongoDB backend.
+Public content board / personal posting platform. Single-file HTML frontend with Node.js/Express + MongoDB backend.
 
 ## Stack
 
 - **Frontend:** `public/index.html` (HTML + CSS + vanilla JS, single file)
 - **Backend:** `server.js` (Express + Mongoose)
 - **Fonts:** Newsreader (display/headlines), Manrope (body/UI) via Google Fonts
-- **Crypto:** Web Crypto API (AES-256-GCM, PBKDF2 key derivation, SHA-256 hashing)
-- **Storage:** MongoDB (primary) + localStorage (offline fallback). Encrypted blob for entries+media, plaintext for theme/name.
-- **Media:** base64 data URIs stored inside the encrypted blob
+- **Auth:** Bearer token via `AUTH_TOKEN` env var (timing-safe comparison)
+- **Storage:** MongoDB. Media stored as base64 data URIs inline on post documents.
 
 ## Architecture
 
 ```text
 public/index.html   — frontend (CSS + HTML + vanilla JS)
 server.js           — Express API + static file server (serves public/ only)
-package.json        — dependencies (express, mongoose, cors, dotenv)
-.env                — MONGODB_URI, PORT
+package.json        — dependencies (express, mongoose, cors, dotenv, express-rate-limit)
+.env                — MONGODB_URI, PORT, AUTH_TOKEN
 
-Frontend:
-├── CSS: all styles including light/dark theme via CSS variables on html[data-theme]
-├── HTML: login screen → app shell (header/nav, journal view, settings view, compose modal, lightbox, confirm dialog)
-└── JS: theme init → crypto utils → API layer → state management → auth → data persistence → rendering → compose/media → settings/export
+Frontend (hash-based routing):
+├── CSS: light/dark theme via CSS variables on html[data-theme]
+├── HTML: 3 views — board (#/), single post (#/post/:id), admin (#/admin)
+└── JS: theme init → utils → API layer → router → board/post/admin rendering → compose/media → confirm dialog
 
 API endpoints:
-├── GET    /api/vault/:hash       — check if vault exists
-├── GET    /api/vault/:hash/data  — get encrypted blob
-├── PUT    /api/vault/:hash       — create/update encrypted blob
-└── DELETE /api/vault/:hash       — delete vault
+├── GET    /api/posts             — list posts (public, strips media data)
+├── GET    /api/posts/:id         — get single post (public)
+├── POST   /api/posts             — create post (auth required)
+├── PUT    /api/posts/:id         — update post (auth required)
+├── DELETE /api/posts/:id         — delete post (auth required)
+└── GET    /api/auth/check        — verify token (auth required)
 ```
 
-**Data model:** `entries[]` array + `mediaStore{}` object, encrypted together as one localStorage value (`sanctum_data`). Each entry has `id, title, category, content, media[], timestamp`. Media references link to base64 strings in `mediaStore` by ID.
+**Data model:** Each post has `postId, title, category, content, media[{id,type,data}], createdAt, updatedAt`. Media stored inline on the post document (max 10 items). Post IDs are `post_<timestamp>_<random>`.
 
-**Auth flow:** passphrase → SHA-256 hash stored in `sanctum_hash` (localStorage) and used as vault ID in MongoDB → PBKDF2 derives AES-256-GCM key → encrypts/decrypts the data blob. First visit creates the hash; subsequent visits compare. MongoDB is checked first, falling back to localStorage.
+**Auth flow:** Admin enters token at `#/admin` → stored in `sessionStorage` → sent as `Authorization: Bearer <token>` header on write requests → server validates with timing-safe comparison against `AUTH_TOKEN` env var.
 
-**Sync strategy:** On login, prefer MongoDB data (more recent). On every save, write to both localStorage and MongoDB. The server never sees plaintext — only encrypted blobs keyed by passphrase hash.
+**Public/Admin split:** All content is publicly readable. Only create, update, and delete require auth. The admin panel at `#/admin` provides a compose/edit UI.
 
 ## Design Direction
 
-Intimate, warm, analog-journal aesthetic. Earth tones, serif display type, subtle paper-grain texture overlay, gentle transitions. NOT generic tech UI — this should feel like a leather-bound notebook.
+Clean, minimal, typographic. Neutral palette, generous whitespace, flat cards with subtle borders. Newsreader for display text, Manrope for UI/body.
 
-- Light theme: warm parchment tones (`#f5f0e8` bg, `#2c2418` ink)
-- Dark theme: deep warm noir (`#1a1714` bg, `#e8e0d4` ink, `#c9a06c` gold accent)
+- Light theme: near-white bg (`#fafaf8`), dark ink (`#1a1a1a`)
+- Dark theme: deep neutral (`#111111` bg, `#e5e5e3` ink)
 - All colors via CSS variables — never hardcode hex in component styles
-- Transitions: 0.3s cubic-bezier for interactions, 0.4s ease for theme switches
+- Transitions: 0.2–0.3s ease for interactions
 
 ## Categories
 
@@ -54,16 +55,15 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 
 - IMPORTANT: This is a single-file app. All CSS, HTML, and JS live in `public/index.html`. Don't split into separate files.
 - All visual styling uses CSS custom properties (`--bg`, `--ink`, `--accent`, etc.). Both themes override the same variables.
-- Media files are stored as base64 data URIs inside the encrypted blob. Max 50MB per file.
-- Entry rendering uses `escHtml()` for XSS safety — never inject raw user content.
-- Confirm dialogs required before any destructive action (delete entry, clear all).
-- The compose modal handles both create and edit flows via `editingId` state.
+- Media files are stored as base64 data URIs on post documents. Max 12MB per file, max 10 per post.
+- All user content rendered via `escHtml()` for XSS safety — never inject raw user content.
+- Confirm dialogs required before any destructive action (delete post).
+- The compose form handles both create and edit flows via `state.editingId`.
 
 ## Don't / Do
 
 - Don't add external JS libraries — keep it zero-dependency vanilla JS.
-- Don't store unencrypted user content in localStorage (only theme preference and passphrase hash).
+- Don't store sensitive data in localStorage (only theme preference). Token goes in sessionStorage.
 - Don't use `innerHTML` with unsanitized user input — always use `escHtml()`.
-- Do preserve the warm, intimate visual tone — avoid cold blues, neon accents, or sterile white backgrounds.
 - Do keep the file under 1000 lines. If approaching that, refactor for conciseness rather than splitting files.
 - Do test both light and dark themes when changing any colors or UI elements.

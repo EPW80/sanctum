@@ -4,10 +4,10 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
-const crypto = require("crypto");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
 // === Security Middleware ===
 app.use(
@@ -17,7 +17,6 @@ app.use(
 );
 app.use(express.json({ limit: "50mb" }));
 
-// Security headers
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("X-Frame-Options", "DENY");
@@ -36,17 +35,16 @@ app.use((req, res, next) => {
   next();
 });
 
-// Rate limiting: general
-const generalLimiter = rateLimit({
+// Rate limiting
+const readLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 200,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "too many requests — try again later" },
 });
-app.use("/api/", generalLimiter);
+app.use("/api/", readLimiter);
 
-// Rate limiting: stricter for writes/deletes
 const writeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
@@ -55,34 +53,33 @@ const writeLimiter = rateLimit({
   message: { error: "too many write requests — try again later" },
 });
 
-const publicLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 200,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: "too many requests — try again later" },
-});
-
 app.use(express.static(path.join(__dirname, "public")));
 
-// === Hash Validation Middleware ===
-function validateHash(req, res, next) {
-  if (!/^[a-f0-9]{64}$/.test(req.params.hash)) {
-    return res.status(400).json({ error: "invalid vault hash" });
+// === Auth Middleware ===
+function requireAuth(req, res, next) {
+  if (!AUTH_TOKEN) {
+    return res.status(503).json({ error: "server not configured — AUTH_TOKEN missing" });
+  }
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  const token = header.slice(7);
+  if (token.length !== AUTH_TOKEN.length || !require("crypto").timingSafeEqual(Buffer.from(token), Buffer.from(AUTH_TOKEN))) {
+    return res.status(401).json({ error: "unauthorized" });
   }
   next();
 }
 
-function validateId(paramName) {
-  return (req, res, next) => {
-    if (!/^(entry|media)_\d{10,15}_[a-z0-9]{4,8}$/.test(req.params[paramName])) {
-      return res.status(400).json({ error: `invalid ${paramName}` });
-    }
-    next();
-  };
+// === Post ID Validation ===
+function validatePostId(req, res, next) {
+  if (!/^post_\d{10,15}_[a-z0-9]{4,8}$/.test(req.params.id)) {
+    return res.status(400).json({ error: "invalid post id" });
+  }
+  next();
 }
 
-// === MongoDB Connection with Retry ===
+// === MongoDB Connection ===
 let dbReady = false;
 
 async function connectWithRetry(retries = 3) {
@@ -107,12 +104,8 @@ async function connectWithRetry(retries = 3) {
 }
 connectWithRetry();
 
-mongoose.connection.on("disconnected", () => {
-  dbReady = false;
-});
-mongoose.connection.on("reconnected", () => {
-  dbReady = true;
-});
+mongoose.connection.on("disconnected", () => { dbReady = false; });
+mongoose.connection.on("reconnected", () => { dbReady = true; });
 
 // === Health Check ===
 app.get("/health", (req, res) => {
@@ -124,396 +117,147 @@ app.get("/health", (req, res) => {
 });
 
 // === Schema ===
-const vaultSchema = new mongoose.Schema({
-  hash: { type: String, required: true, unique: true, index: true },
-  data: { type: String, required: true },
-  name: { type: String, default: "" },
-  updatedAt: { type: Date, default: Date.now },
-});
-const Vault = mongoose.model("Vault", vaultSchema);
+const CATEGORIES = ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"];
 
-const mediaSchema = new mongoose.Schema({
-  hash: { type: String, required: true, index: true },
-  mediaId: { type: String, required: true },
-  data: { type: String, required: true },
-  updatedAt: { type: Date, default: Date.now },
-});
-mediaSchema.index({ hash: 1, mediaId: 1 }, { unique: true });
-const Media = mongoose.model("Media", mediaSchema);
-
-const publicPostSchema = new mongoose.Schema({
+const postSchema = new mongoose.Schema({
   postId: { type: String, required: true, unique: true, index: true },
-  ownerHash: { type: String, required: true, index: true },
-  title: { type: String, default: "" },
-  category: { type: String, default: "note" },
-  content: { type: String, default: "" },
-  media: [String],
-  publishedAt: { type: Date, default: Date.now },
+  title: { type: String, required: true, maxlength: 200 },
+  category: { type: String, enum: CATEGORIES, default: "note" },
+  content: { type: String, required: true },
+  media: [{
+    id: String,
+    type: String,
+    data: String,
+  }],
+  createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
-const PublicPost = mongoose.model("PublicPost", publicPostSchema);
-
-const publicMediaSchema = new mongoose.Schema({
-  postId: { type: String, required: true, index: true },
-  mediaId: { type: String, required: true },
-  data: { type: String, required: true },
-});
-publicMediaSchema.index({ postId: 1, mediaId: 1 }, { unique: true });
-const PublicMedia = mongoose.model("PublicMedia", publicMediaSchema);
-
-function computeOwnerHash(vaultHash) {
-  return crypto
-    .createHash("sha256")
-    .update(vaultHash + "sanctum-public")
-    .digest("hex");
-}
+const Post = mongoose.model("Post", postSchema);
 
 // === Routes ===
 
-// Check if a vault exists
-app.get("/api/vault/:hash", validateHash, async (req, res) => {
-  try {
-    const vault = await Vault.findOne(
-      { hash: req.params.hash },
-      "hash name updatedAt",
-    );
-    if (!vault) return res.status(404).json({ exists: false });
-    res.json({ exists: true, name: vault.name, updatedAt: vault.updatedAt });
-  } catch (err) {
-    console.error("Vault check error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// Get encrypted data
-app.get("/api/vault/:hash/data", validateHash, async (req, res) => {
-  try {
-    const vault = await Vault.findOne(
-      { hash: req.params.hash },
-      "data name updatedAt",
-    );
-    if (!vault) return res.status(404).json({ error: "vault not found" });
-    res.json({
-      data: vault.data,
-      name: vault.name,
-      updatedAt: vault.updatedAt,
-    });
-  } catch (err) {
-    console.error("Vault data error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// Create or update vault
-app.put("/api/vault/:hash", validateHash, writeLimiter, async (req, res) => {
-  try {
-    const { data, name } = req.body;
-    if (!data || typeof data !== "string") {
-      return res.status(400).json({ error: "data must be a string" });
-    }
-    if (data.length > 50 * 1024 * 1024) {
-      return res.status(400).json({ error: "data exceeds maximum size" });
-    }
-    const vault = await Vault.findOneAndUpdate(
-      { hash: req.params.hash },
-      { data, name: name || "", updatedAt: new Date() },
-      { upsert: true, new: true },
-    );
-    res.json({ ok: true, updatedAt: vault.updatedAt });
-  } catch (err) {
-    console.error("Vault save error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// Delete vault
-app.delete("/api/vault/:hash", validateHash, writeLimiter, async (req, res) => {
-  try {
-    const hash = req.params.hash;
-    const ownerHash = computeOwnerHash(hash);
-    const posts = await PublicPost.find({ ownerHash }, "postId");
-    const postIds = posts.map((p) => p.postId);
-    await Promise.all([
-      Vault.deleteOne({ hash }),
-      Media.deleteMany({ hash }),
-      PublicPost.deleteMany({ ownerHash }),
-      postIds.length > 0
-        ? PublicMedia.deleteMany({ postId: { $in: postIds } })
-        : Promise.resolve(),
-    ]);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("Vault delete error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// === Media Routes ===
-
-// Save media item
-app.put(
-  "/api/vault/:hash/media/:mediaId",
-  validateHash,
-  validateId("mediaId"),
-  writeLimiter,
-  async (req, res) => {
-    try {
-      const { data } = req.body;
-      if (!data || typeof data !== "string") {
-        return res.status(400).json({ error: "data must be a string" });
-      }
-      if (data.length > 50 * 1024 * 1024) {
-        return res.status(400).json({ error: "data exceeds maximum size" });
-      }
-      await Media.findOneAndUpdate(
-        { hash: req.params.hash, mediaId: req.params.mediaId },
-        { data, updatedAt: new Date() },
-        { upsert: true },
-      );
-      res.json({ ok: true });
-    } catch (err) {
-      console.error("Media save error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
-
-// Get media item
-app.get("/api/vault/:hash/media/:mediaId", validateHash, validateId("mediaId"), async (req, res) => {
-  try {
-    const item = await Media.findOne(
-      { hash: req.params.hash, mediaId: req.params.mediaId },
-      "data",
-    );
-    if (!item) return res.status(404).json({ error: "media not found" });
-    res.json({ data: item.data });
-  } catch (err) {
-    console.error("Media get error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// Delete media item
-app.delete(
-  "/api/vault/:hash/media/:mediaId",
-  validateHash,
-  validateId("mediaId"),
-  writeLimiter,
-  async (req, res) => {
-    try {
-      await Media.deleteOne({
-        hash: req.params.hash,
-        mediaId: req.params.mediaId,
-      });
-      res.json({ ok: true });
-    } catch (err) {
-      console.error("Media delete error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
-
-// List media IDs
-app.get("/api/vault/:hash/media", validateHash, async (req, res) => {
-  try {
-    const items = await Media.find({ hash: req.params.hash }, "mediaId");
-    res.json({ ids: items.map((i) => i.mediaId) });
-  } catch (err) {
-    console.error("Media list error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// Delete all media for vault
-app.delete(
-  "/api/vault/:hash/media",
-  validateHash,
-  writeLimiter,
-  async (req, res) => {
-    try {
-      await Media.deleteMany({ hash: req.params.hash });
-      res.json({ ok: true });
-    } catch (err) {
-      console.error("Media delete-all error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
-
-// === Publish Routes ===
-
-// Publish (create) a post
-app.post(
-  "/api/vault/:hash/publish/:entryId",
-  validateHash,
-  validateId("entryId"),
-  writeLimiter,
-  async (req, res) => {
-    try {
-      const ownerHash = computeOwnerHash(req.params.hash);
-      const { title, category, content, media } = req.body;
-      const existing = await PublicPost.findOne({ postId: req.params.entryId });
-      if (existing && existing.ownerHash !== ownerHash) {
-        return res.status(403).json({ error: "forbidden" });
-      }
-      await PublicPost.findOneAndUpdate(
-        { postId: req.params.entryId },
-        {
-          postId: req.params.entryId,
-          ownerHash,
-          title: title || "",
-          category: category || "note",
-          content: content || "",
-          media: (media || []).map((m) => m.mediaId),
-          updatedAt: new Date(),
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
-      );
-      for (const m of media || []) {
-        await PublicMedia.findOneAndUpdate(
-          { postId: req.params.entryId, mediaId: m.mediaId },
-          { data: m.data },
-          { upsert: true },
-        );
-      }
-      res.json({ ok: true });
-    } catch (err) {
-      console.error("Publish error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
-
-// Update a published post
-app.put(
-  "/api/vault/:hash/publish/:entryId",
-  validateHash,
-  validateId("entryId"),
-  writeLimiter,
-  async (req, res) => {
-    try {
-      const ownerHash = computeOwnerHash(req.params.hash);
-      const { title, category, content, media } = req.body;
-      const existing = await PublicPost.findOne({ postId: req.params.entryId });
-      if (existing && existing.ownerHash !== ownerHash) {
-        return res.status(403).json({ error: "forbidden" });
-      }
-      await PublicPost.findOneAndUpdate(
-        { postId: req.params.entryId },
-        {
-          postId: req.params.entryId,
-          ownerHash,
-          title: title || "",
-          category: category || "note",
-          content: content || "",
-          media: (media || []).map((m) => m.mediaId),
-          updatedAt: new Date(),
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
-      );
-      await PublicMedia.deleteMany({ postId: req.params.entryId });
-      for (const m of media || []) {
-        await PublicMedia.findOneAndUpdate(
-          { postId: req.params.entryId, mediaId: m.mediaId },
-          { data: m.data },
-          { upsert: true },
-        );
-      }
-      res.json({ ok: true });
-    } catch (err) {
-      console.error("Publish update error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
-
-// Unpublish a post
-app.delete(
-  "/api/vault/:hash/publish/:entryId",
-  validateHash,
-  validateId("entryId"),
-  writeLimiter,
-  async (req, res) => {
-    try {
-      const ownerHash = computeOwnerHash(req.params.hash);
-      const post = await PublicPost.findOne({ postId: req.params.entryId });
-      if (post && post.ownerHash !== ownerHash) {
-        return res.status(403).json({ error: "forbidden" });
-      }
-      await PublicPost.deleteOne({ postId: req.params.entryId });
-      await PublicMedia.deleteMany({ postId: req.params.entryId });
-      res.json({ ok: true });
-    } catch (err) {
-      console.error("Unpublish error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
-
-// List published entry IDs for vault owner
-app.get("/api/vault/:hash/published", validateHash, async (req, res) => {
-  try {
-    const ownerHash = computeOwnerHash(req.params.hash);
-    const posts = await PublicPost.find({ ownerHash }, "postId");
-    res.json({ ids: posts.map((p) => p.postId) });
-  } catch (err) {
-    console.error("Published list error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
-
-// === Public Read Routes ===
-
-// List public posts (optional ?category= filter)
-app.get("/api/public/posts", publicLimiter, async (req, res) => {
+// List posts (public)
+app.get("/api/posts", async (req, res) => {
   try {
     const query = {};
-    if (req.query.category) query.category = req.query.category;
-    const posts = await PublicPost.find(query, "-ownerHash").sort({
-      publishedAt: -1,
-    });
-    res.json({ posts });
+    if (req.query.category && CATEGORIES.includes(req.query.category)) {
+      query.category = req.query.category;
+    }
+    const posts = await Post.find(query, "postId title category content media createdAt updatedAt")
+      .sort({ createdAt: -1 })
+      .lean();
+    // Strip media data from list response for performance
+    const stripped = posts.map(({ media, ...rest }) => ({
+      ...rest,
+      mediaCount: media ? media.length : 0,
+      mediaThumbnail: media && media.length > 0 ? { id: media[0].id, type: media[0].type, data: media[0].data } : null,
+    }));
+    res.json({ posts: stripped });
   } catch (err) {
-    console.error("Public posts error:", err.message);
+    console.error("List posts error:", err.message);
     res.status(500).json({ error: "server error" });
   }
 });
 
-// Get single public post
-app.get("/api/public/posts/:postId", publicLimiter, validateId("postId"), async (req, res) => {
+// Get single post (public)
+app.get("/api/posts/:id", validatePostId, async (req, res) => {
   try {
-    const post = await PublicPost.findOne(
-      { postId: req.params.postId },
-      "-ownerHash",
+    const post = await Post.findOne({ postId: req.params.id });
+    if (!post) return res.status(404).json({ error: "not found" });
+    res.json({ post });
+  } catch (err) {
+    console.error("Get post error:", err.message);
+    res.status(500).json({ error: "server error" });
+  }
+});
+
+// Create post (auth required)
+app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { title, category, content, media } = req.body;
+    if (!title || typeof title !== "string" || title.length > 200) {
+      return res.status(400).json({ error: "title required (max 200 chars)" });
+    }
+    if (!content || typeof content !== "string") {
+      return res.status(400).json({ error: "content required" });
+    }
+    if (category && !CATEGORIES.includes(category)) {
+      return res.status(400).json({ error: "invalid category" });
+    }
+    const ts = Date.now();
+    const rand = Math.random().toString(36).slice(2, 8);
+    const postId = `post_${ts}_${rand}`;
+    const post = await Post.create({
+      postId,
+      title: title.trim(),
+      category: category || "note",
+      content,
+      media: Array.isArray(media) ? media.slice(0, 10) : [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    res.status(201).json({ post });
+  } catch (err) {
+    console.error("Create post error:", err.message);
+    res.status(500).json({ error: "server error" });
+  }
+});
+
+// Update post (auth required)
+app.put("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (req, res) => {
+  try {
+    const { title, category, content, media } = req.body;
+    const update = { updatedAt: new Date() };
+    if (title !== undefined) {
+      if (typeof title !== "string" || title.length > 200 || !title.trim()) {
+        return res.status(400).json({ error: "title required (max 200 chars)" });
+      }
+      update.title = title.trim();
+    }
+    if (category !== undefined) {
+      if (!CATEGORIES.includes(category)) {
+        return res.status(400).json({ error: "invalid category" });
+      }
+      update.category = category;
+    }
+    if (content !== undefined) {
+      if (typeof content !== "string") {
+        return res.status(400).json({ error: "content must be a string" });
+      }
+      update.content = content;
+    }
+    if (media !== undefined) {
+      update.media = Array.isArray(media) ? media.slice(0, 10) : [];
+    }
+    const post = await Post.findOneAndUpdate(
+      { postId: req.params.id },
+      update,
+      { new: true },
     );
     if (!post) return res.status(404).json({ error: "not found" });
     res.json({ post });
   } catch (err) {
-    console.error("Public post error:", err.message);
+    console.error("Update post error:", err.message);
     res.status(500).json({ error: "server error" });
   }
 });
 
-// Get public media item
-app.get(
-  "/api/public/media/:postId/:mediaId",
-  publicLimiter,
-  validateId("postId"),
-  validateId("mediaId"),
-  async (req, res) => {
-    try {
-      const item = await PublicMedia.findOne({
-        postId: req.params.postId,
-        mediaId: req.params.mediaId,
-      });
-      if (!item) return res.status(404).json({ error: "not found" });
-      res.json({ data: item.data });
-    } catch (err) {
-      console.error("Public media error:", err.message);
-      res.status(500).json({ error: "server error" });
-    }
-  },
-);
+// Delete post (auth required)
+app.delete("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (req, res) => {
+  try {
+    const result = await Post.deleteOne({ postId: req.params.id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: "not found" });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Delete post error:", err.message);
+    res.status(500).json({ error: "server error" });
+  }
+});
+
+// Auth check endpoint (for admin UI)
+app.get("/api/auth/check", requireAuth, (req, res) => {
+  res.json({ ok: true });
+});
 
 // Fallback: serve index.html
 app.get("*", (req, res) => {
