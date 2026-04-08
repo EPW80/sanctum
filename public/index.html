@@ -582,6 +582,19 @@
     const state = { category: null, posts: [], editingId: null, pendingMedia: [] };
     let adminToken = sessionStorage.getItem("exxk_admin_token") || null;
 
+    // === Session Timeout (30 min inactivity) ===
+    let lastActivity = Date.now();
+    function resetActivity() { lastActivity = Date.now(); }
+    document.addEventListener("click", resetActivity);
+    document.addEventListener("keydown", resetActivity);
+    setInterval(function() {
+      if (adminToken && Date.now() - lastActivity > 30 * 60 * 1000) {
+        adminToken = null;
+        sessionStorage.removeItem("exxk_admin_token");
+        location.hash = "#/";
+      }
+    }, 60000);
+
     // === Theme ===
     (function initTheme() {
       const saved = localStorage.getItem("exxk_theme");

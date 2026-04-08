@@ -4,8 +4,10 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
+const crypto = require("crypto");
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
@@ -15,11 +17,23 @@ app.use(
     origin: process.env.CORS_ORIGIN || "http://localhost:3000",
   }),
 );
+
+// Redirect HTTP → HTTPS in production (Railway sets x-forwarded-proto)
+if (process.env.NODE_ENV === "production") {
+  app.use((req, res, next) => {
+    if (req.header("x-forwarded-proto") !== "https") {
+      return res.redirect(301, `https://${req.header("host")}${req.url}`);
+    }
+    next();
+  });
+}
+
 app.use(express.json({ limit: "50mb" }));
 
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("X-Frame-Options", "DENY");
+  res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   res.set(
     "Content-Security-Policy",
     [
@@ -53,6 +67,14 @@ const writeLimiter = rateLimit({
   message: { error: "too many write requests — try again later" },
 });
 
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "too many auth attempts — try again later" },
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 
 // === Auth Middleware ===
@@ -65,7 +87,9 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ error: "unauthorized" });
   }
   const token = header.slice(7);
-  if (token.length !== AUTH_TOKEN.length || !require("crypto").timingSafeEqual(Buffer.from(token), Buffer.from(AUTH_TOKEN))) {
+  const expectedHash = crypto.createHash("sha256").update(AUTH_TOKEN).digest();
+  const tokenHash = crypto.createHash("sha256").update(token).digest();
+  if (!crypto.timingSafeEqual(tokenHash, expectedHash)) {
     return res.status(401).json({ error: "unauthorized" });
   }
   next();
@@ -255,7 +279,7 @@ app.delete("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (r
 });
 
 // Auth check endpoint (for admin UI)
-app.get("/api/auth/check", requireAuth, (req, res) => {
+app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
