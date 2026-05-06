@@ -42,7 +42,9 @@ app.use((req, res, next) => {
 
 function serveIndex(req, res) {
   const nonce = crypto.randomBytes(16).toString("base64url");
-  const html = INDEX_HTML.replace("<script>", `<script nonce="${nonce}">`);
+  const html = INDEX_HTML
+    .replace("<script>", `<script nonce="${nonce}">`)
+    .replace('"__CATEGORIES_JSON__"', JSON.stringify(CATEGORIES));
   res.set(
     "Content-Security-Policy",
     [
@@ -119,6 +121,38 @@ function validatePostId(req, res, next) {
   next();
 }
 
+// === Media Validation ===
+function validateMedia(mediaArray) {
+  if (!Array.isArray(mediaArray)) return { valid: false, error: "media must be an array" };
+  if (mediaArray.length > 10) return { valid: false, error: "media limited to 10 items" };
+  const ALLOWED_TYPE = /^(image|audio|video)\//;
+  const MAX_DATA_LEN = 16_777_216; // base64 ceiling of 12MB
+  for (let i = 0; i < mediaArray.length; i++) {
+    const m = mediaArray[i];
+    if (!m || typeof m !== "object") return { valid: false, error: `media[${i}]: must be an object` };
+    if (typeof m.id !== "string" || !m.id) return { valid: false, error: `media[${i}]: id required` };
+    if (typeof m.type !== "string" || !ALLOWED_TYPE.test(m.type)) return { valid: false, error: `media[${i}]: type must be image/, audio/, or video/` };
+    if (typeof m.data !== "string") return { valid: false, error: `media[${i}]: data required` };
+    if (m.data.length > MAX_DATA_LEN) return { valid: false, error: `media[${i}]: data exceeds 12MB` };
+  }
+  return { valid: true };
+}
+
+// === Post Serialization ===
+function serializePostForList(post) {
+  const { media, ...rest } = post;
+  const arr = Array.isArray(media) ? media : [];
+  return {
+    ...rest,
+    mediaCount: arr.length,
+    mediaThumbnail: arr.length > 0 ? { id: arr[0].id, type: arr[0].type } : null,
+  };
+}
+
+function serializePostForDetail(post) {
+  return typeof post.toObject === "function" ? post.toObject() : post;
+}
+
 // === MongoDB Connection ===
 let dbReady = false;
 
@@ -158,12 +192,13 @@ app.get("/health", (req, res) => {
 
 // === Schema ===
 const CATEGORIES = ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"];
+const CONTENT_MAX = 50_000;
 
 const postSchema = new mongoose.Schema({
   postId: { type: String, required: true, unique: true, index: true },
   title: { type: String, required: true, maxlength: 200 },
   category: { type: String, enum: CATEGORIES, default: "note" },
-  content: { type: String, required: true },
+  content: { type: String, required: true, maxlength: CONTENT_MAX },
   media: [{
     id: { type: String },
     type: { type: String },
@@ -172,6 +207,8 @@ const postSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
+postSchema.index({ createdAt: -1 });
+postSchema.index({ category: 1, createdAt: -1 });
 const Post = mongoose.model("Post", postSchema);
 
 // === Routes ===
@@ -186,13 +223,7 @@ app.get("/api/posts", async (req, res) => {
     const posts = await Post.find(query, "postId title category content media createdAt updatedAt")
       .sort({ createdAt: -1 })
       .lean();
-    // Strip media data from list response for performance
-    const stripped = posts.map(({ media, ...rest }) => ({
-      ...rest,
-      mediaCount: media ? media.length : 0,
-      mediaThumbnail: media && media.length > 0 ? { id: media[0].id, type: media[0].type, data: media[0].data } : null,
-    }));
-    res.json({ posts: stripped });
+    res.json({ posts: posts.map(serializePostForList) });
   } catch (err) {
     console.error("List posts error:", err.message);
     res.status(500).json({ error: "server error" });
@@ -204,7 +235,7 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
   try {
     const post = await Post.findOne({ postId: req.params.id });
     if (!post) return res.status(404).json({ error: "not found" });
-    res.json({ post });
+    res.json({ post: serializePostForDetail(post) });
   } catch (err) {
     console.error("Get post error:", err.message);
     res.status(500).json({ error: "server error" });
@@ -215,14 +246,21 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
 app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
   try {
     const { title, category, content, media } = req.body;
-    if (!title || typeof title !== "string" || title.length > 200) {
+    if (!title || typeof title !== "string" || title.length > 200 || !title.trim()) {
       return res.status(400).json({ error: "title required (max 200 chars)" });
     }
     if (!content || typeof content !== "string") {
       return res.status(400).json({ error: "content required" });
     }
+    if (content.length > CONTENT_MAX) {
+      return res.status(400).json({ error: `content exceeds ${CONTENT_MAX} character limit` });
+    }
     if (category && !CATEGORIES.includes(category)) {
       return res.status(400).json({ error: "invalid category" });
+    }
+    if (media !== undefined) {
+      const mv = validateMedia(media);
+      if (!mv.valid) return res.status(400).json({ error: mv.error });
     }
     const ts = Date.now();
     const rand = Math.random().toString(36).slice(2, 8);
@@ -232,7 +270,7 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       title: title.trim(),
       category: category || "note",
       content,
-      media: Array.isArray(media) ? media.slice(0, 10) : [],
+      media: Array.isArray(media) ? media : [],
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -264,10 +302,15 @@ app.put("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (req,
       if (typeof content !== "string") {
         return res.status(400).json({ error: "content must be a string" });
       }
+      if (content.length > CONTENT_MAX) {
+        return res.status(400).json({ error: `content exceeds ${CONTENT_MAX} character limit` });
+      }
       update.content = content;
     }
     if (media !== undefined) {
-      update.media = Array.isArray(media) ? media.slice(0, 10) : [];
+      const mv = validateMedia(media);
+      if (!mv.valid) return res.status(400).json({ error: mv.error });
+      update.media = media;
     }
     const post = await Post.findOneAndUpdate(
       { postId: req.params.id },
@@ -299,10 +342,8 @@ app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-// Fallback: serve index.html
-app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
-});
+// Fallback: serve index.html (via serveIndex so nonce + categories injection apply to deep links)
+app.get("*", serveIndex);
 
 app.listen(PORT, () => {
   console.log(`Sanctum running on http://localhost:${PORT}`);

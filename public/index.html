@@ -13,7 +13,6 @@
     />
     <style>
       *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
       html[data-theme="light"] {
         --bg: #fafaf8;
         --bg-surface: #f2f1ee;
@@ -53,12 +52,9 @@
         line-height: 1.65;
         font-size: 15px;
       }
-
       .hidden { display: none !important; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
-
       .container { max-width: 640px; margin: 0 auto; padding: 0 20px; }
-
       .display-font, h1, h2, .post-title, .empty-msg {
         font-family: "Newsreader", serif;
         font-weight: 600;
@@ -484,6 +480,7 @@
       <div class="container">
         <nav class="cat-nav" id="cat-nav"></nav>
         <div id="post-list" class="post-list"></div>
+        <div id="board-error" class="error-msg hidden"></div>
       </div>
       <footer><div class="container">exxk</div></footer>
     </div>
@@ -533,16 +530,7 @@
             </div>
             <div class="form-group">
               <label for="compose-category">category</label>
-              <select id="compose-category">
-                <option value="note">note</option>
-                <option value="thought">thought</option>
-                <option value="reflection">reflection</option>
-                <option value="poem">poem</option>
-                <option value="story">story</option>
-                <option value="lyric">lyric</option>
-                <option value="sketch">sketch</option>
-                <option value="sound">sound</option>
-              </select>
+              <select id="compose-category"></select>
             </div>
             <div class="form-group">
               <label for="compose-content">content</label>
@@ -584,17 +572,16 @@
     let adminToken = sessionStorage.getItem("exxk_admin_token") || null;
 
     // === Session Timeout (30 min inactivity) ===
-    let lastActivity = Date.now();
-    function resetActivity() { lastActivity = Date.now(); }
-    document.addEventListener("click", resetActivity);
-    document.addEventListener("keydown", resetActivity);
-    setInterval(function() {
-      if (adminToken && Date.now() - lastActivity > 30 * 60 * 1000) {
-        adminToken = null;
-        sessionStorage.removeItem("exxk_admin_token");
-        location.hash = "#/";
-      }
-    }, 60000);
+    const SESSION_MS = 30 * 60 * 1000;
+    let sessionTimer = null;
+    function resetSessionTimer() {
+      clearTimeout(sessionTimer);
+      if (adminToken) sessionTimer = setTimeout(() => {
+        adminToken = null; sessionStorage.removeItem("exxk_admin_token"); location.hash = "#/";
+      }, SESSION_MS);
+    }
+    document.addEventListener("click", resetSessionTimer);
+    document.addEventListener("keydown", resetSessionTimer);
 
     // === Theme ===
     (function initTheme() {
@@ -616,12 +603,16 @@
       return d.innerHTML;
     }
 
-    function formatDate(ts) {
-      return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    }
+    const formatDate = ts => new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const genId = prefix => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-    function genId(prefix) {
-      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    function mediaTypeHtml(type, data, context) {
+      if (!type) return "";
+      const full = context === "full";
+      if (type.startsWith("image/")) return `<img src="${escHtml(data)}" alt=""${context === "thumb" ? ' class="post-thumb" loading="lazy"' : ""} />`;
+      if (type.startsWith("audio/")) return full ? `<audio controls src="${escHtml(data)}"></audio>` : `<div class="media-type-icon">♪</div>`;
+      if (type.startsWith("video/")) return full ? `<video controls src="${escHtml(data)}"></video>` : `<div class="media-type-icon">▶</div>`;
+      return "";
     }
 
     // === API ===
@@ -663,7 +654,7 @@
     }
 
     // === Board ===
-    const CATEGORIES = ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"];
+    const CATEGORIES = "__CATEGORIES_JSON__";
 
     function renderCategoryNav() {
       const nav = document.getElementById("cat-nav");
@@ -674,17 +665,19 @@
       nav.innerHTML = pills.join("");
     }
 
-    function filterCat(cat) {
-      state.category = cat;
-      loadBoard();
-    }
+    function filterCat(cat) { state.category = cat; loadBoard(); }
 
     async function loadBoard() {
+      const errEl = document.getElementById("board-error");
+      errEl.classList.add("hidden");
       try {
         const qs = state.category ? `?category=${state.category}` : "";
         const data = await api("GET", `/posts${qs}`);
         state.posts = data.posts || [];
-      } catch { state.posts = []; }
+      } catch (err) {
+        console.error("loadBoard:", err); state.posts = [];
+        errEl.textContent = "could not load posts"; errEl.classList.remove("hidden");
+      }
       renderCategoryNav();
       renderPostList();
     }
@@ -698,10 +691,7 @@
       }
       el.innerHTML = posts.map(p => {
         const excerpt = (p.content || "").slice(0, 180).replace(/\n/g, " ");
-        let thumb = "";
-        if (p.mediaThumbnail && p.mediaThumbnail.type && p.mediaThumbnail.type.startsWith("image/")) {
-          thumb = `<img class="post-thumb" src="${escHtml(p.mediaThumbnail.data)}" alt="" loading="lazy" />`;
-        }
+        const thumb = p.mediaThumbnail ? mediaTypeHtml(p.mediaThumbnail.type, null, "thumb") : "";
         return `<a class="post-card" href="#/post/${escHtml(p.postId)}">
           <div class="post-meta">
             <span class="cat-badge">${escHtml(p.category)}</span>
@@ -722,12 +712,7 @@
         const p = data.post;
         let mediaHtml = "";
         if (p.media && p.media.length) {
-          mediaHtml = `<div class="post-media">${p.media.map(m => {
-            if (m.type && m.type.startsWith("image/")) return `<img src="${escHtml(m.data)}" alt="" />`;
-            if (m.type && m.type.startsWith("audio/")) return `<audio controls src="${escHtml(m.data)}"></audio>`;
-            if (m.type && m.type.startsWith("video/")) return `<video controls src="${escHtml(m.data)}"></video>`;
-            return "";
-          }).join("")}</div>`;
+          mediaHtml = `<div class="post-media">${p.media.map(m => mediaTypeHtml(m.type, m.data, "full")).join("")}</div>`;
         }
         el.innerHTML = `
           <div class="post-full-meta">
@@ -756,6 +741,7 @@
       try {
         await api("GET", "/auth/check");
         sessionStorage.setItem("exxk_admin_token", token);
+        resetSessionTimer();
         showAdminPanel();
       } catch {
         adminToken = null;
@@ -767,6 +753,7 @@
     }
 
     function adminLogout() {
+      clearTimeout(sessionTimer);
       adminToken = null;
       sessionStorage.removeItem("exxk_admin_token");
       location.hash = "#/";
@@ -783,7 +770,8 @@
       try {
         const data = await api("GET", "/posts");
         renderAdminPosts(data.posts || []);
-      } catch {
+      } catch (err) {
+        console.error("loadAdminPosts:", err);
         renderAdminPosts([]);
       }
     }
@@ -841,23 +829,12 @@
     function renderMediaPreview() {
       const el = document.getElementById("media-preview");
       if (!state.pendingMedia.length) { el.innerHTML = ""; return; }
-      el.innerHTML = state.pendingMedia.map((m, i) => {
-        let inner;
-        if (m.type && m.type.startsWith("image/")) {
-          inner = `<img src="${escHtml(m.data)}" alt="" />`;
-        } else if (m.type && m.type.startsWith("audio/")) {
-          inner = `<div class="media-type-icon">♪</div>`;
-        } else {
-          inner = `<div class="media-type-icon">▶</div>`;
-        }
-        return `<div class="media-preview-item">${inner}<button class="media-remove" data-index="${i}">✕</button></div>`;
-      }).join("");
+      el.innerHTML = state.pendingMedia.map((m, i) =>
+        `<div class="media-preview-item">${mediaTypeHtml(m.type, m.data, "preview")}<button class="media-remove" data-index="${i}">✕</button></div>`
+      ).join("");
     }
 
-    function removeMedia(idx) {
-      state.pendingMedia.splice(idx, 1);
-      renderMediaPreview();
-    }
+    function removeMedia(idx) { state.pendingMedia.splice(idx, 1); renderMediaPreview(); }
 
     function handleMediaUpload(e) {
       const files = Array.from(e.target.files);
@@ -942,23 +919,12 @@
 
       class Raindrop {
         reset() {
-          this.x = Math.random() * canvas.width;
-          this.y = Math.random() * canvas.height - canvas.height;
-          this.speed = 1 + Math.random() * 2;
-          this.length = 5 + Math.random() * 15;
-          this.opacity = 0.2 + Math.random() * 0.5;
+          Object.assign(this, { x: Math.random()*canvas.width, y: Math.random()*canvas.height-canvas.height, speed: 1+Math.random()*2, length: 5+Math.random()*15, opacity: 0.2+Math.random()*0.5 });
         }
-        update() {
-          this.y += this.speed;
-          if (this.y > canvas.height) this.reset();
-        }
+        update() { this.y += this.speed; if (this.y > canvas.height) this.reset(); }
         draw() {
-          ctx.beginPath();
-          ctx.moveTo(this.x, this.y);
-          ctx.lineTo(this.x, this.y + this.length);
-          ctx.strokeStyle = `rgba(173,216,230,${this.opacity})`;
-          ctx.lineWidth = 1;
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x, this.y+this.length);
+          ctx.strokeStyle = `rgba(173,216,230,${this.opacity})`; ctx.lineWidth = 1; ctx.stroke();
         }
       }
 
@@ -983,16 +949,22 @@
       resize();
       setTheme(document.documentElement.getAttribute("data-theme") || "dark");
 
-      return { setTheme };
+      return { setTheme, stop };
     })();
+
+    document.addEventListener("visibilitychange", () => {
+      document.hidden ? drizzle.stop() : drizzle.setTheme(document.documentElement.getAttribute("data-theme") || "dark");
+    });
 
     // === Init ===
     window.addEventListener("hashchange", route);
     route();
 
     // === Static element event listeners (replaces inline handlers) ===
-    document.getElementById("btn-theme-board").addEventListener("click", toggleTheme);
-    document.getElementById("btn-theme-admin").addEventListener("click", toggleTheme);
+    document.addEventListener("click", e => { if (e.target.closest("#btn-theme-board, #btn-theme-admin")) toggleTheme(); });
+    const catSelect = document.getElementById("compose-category");
+    CATEGORIES.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; catSelect.appendChild(o); });
+    catSelect.value = "note";
     document.getElementById("btn-post-back").addEventListener("click", () => { location.hash = "#/"; });
     document.getElementById("btn-admin-logout").addEventListener("click", adminLogout);
     document.getElementById("form-admin-login").addEventListener("submit", adminAuth);
