@@ -94,6 +94,15 @@ const authLimiter = rateLimit({
   message: { error: "too many auth attempts — try again later" },
 });
 
+const reactionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  message: { error: "too many reactions — try again later" },
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 
 // === Auth Middleware ===
@@ -145,6 +154,7 @@ function serializePostForList(post) {
   const arr = Array.isArray(media) ? media : [];
   return {
     ...rest,
+    skullCount: rest.skullCount || 0,
     mediaCount: arr.length,
     mediaThumbnail: arr.length > 0 ? { id: arr[0].id, type: arr[0].type } : null,
   };
@@ -205,6 +215,7 @@ const postSchema = new mongoose.Schema({
     type: { type: String },
     data: { type: String },
   }],
+  skullCount: { type: Number, default: 0, min: 0 },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
@@ -221,7 +232,7 @@ app.get("/api/posts", async (req, res) => {
     if (req.query.category && CATEGORIES.includes(req.query.category)) {
       query.category = req.query.category;
     }
-    const posts = await Post.find(query, "postId title category content media createdAt updatedAt")
+    const posts = await Post.find(query, "postId title category content media skullCount createdAt updatedAt")
       .sort({ createdAt: -1 })
       .lean();
     res.json({ posts: posts.map(serializePostForList) });
@@ -239,6 +250,22 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
     res.json({ post: serializePostForDetail(post) });
   } catch (err) {
     console.error("Get post error:", err.message);
+    res.status(500).json({ error: "server error" });
+  }
+});
+
+// Skull (appreciate) a post (public, rate-limited)
+app.post("/api/posts/:id/skull", reactionLimiter, validatePostId, async (req, res) => {
+  try {
+    const post = await Post.findOneAndUpdate(
+      { postId: req.params.id },
+      { $inc: { skullCount: 1 } },
+      { new: true, projection: { skullCount: 1 } },
+    );
+    if (!post) return res.status(404).json({ error: "not found" });
+    res.json({ skullCount: post.skullCount });
+  } catch (err) {
+    console.error("Skull error:", err.message);
     res.status(500).json({ error: "server error" });
   }
 });

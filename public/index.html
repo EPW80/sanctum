@@ -223,6 +223,34 @@
       .post-media img { max-width: 100%; border-radius: 8px; }
       .post-media audio, .post-media video { max-width: 100%; border-radius: 8px; }
 
+      .skull-react {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 32px;
+        padding: 8px 14px;
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--ink-dim);
+        border-radius: 4px;
+        font: inherit;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+      }
+      .skull-react:hover:not(:disabled) {
+        border-color: var(--ink-dim);
+        color: var(--ink);
+      }
+      .skull-react.skulled {
+        background: var(--accent-soft);
+        border-color: var(--accent-soft);
+        color: var(--ink);
+        cursor: default;
+      }
+      .skull-react .skull-icon { font-size: 1.15em; line-height: 1; }
+      .skull-react .skull-count { font-variant-numeric: tabular-nums; }
+
       /* === Admin === */
       #admin-view { padding: 48px 0 80px; }
       .admin-login {
@@ -629,6 +657,25 @@
       return data;
     }
 
+    async function skullPost(postId, btn) {
+      if (btn.classList.contains("skulled") || btn.disabled) return;
+      btn.disabled = true;
+      btn.classList.add("skulled");
+      const countEl = btn.querySelector(".skull-count");
+      const prev = parseInt(countEl.textContent, 10) || 0;
+      countEl.textContent = String(prev + 1);
+      try {
+        const data = await api("POST", `/posts/${postId}/skull`);
+        countEl.textContent = String(data.skullCount);
+        localStorage.setItem(`exxk_skulled_${postId}`, "1");
+      } catch (err) {
+        console.error("skull:", err);
+        countEl.textContent = String(prev);
+        btn.disabled = false;
+        btn.classList.remove("skulled");
+      }
+    }
+
     // === Router ===
     function route() {
       const hash = location.hash || "#/";
@@ -714,6 +761,13 @@
         if (p.media && p.media.length) {
           mediaHtml = `<div class="post-media">${p.media.map(m => mediaTypeHtml(m.type, m.data, "full")).join("")}</div>`;
         }
+        const skulled = localStorage.getItem(`exxk_skulled_${p.postId}`) === "1";
+        const skullBtnHtml = `<button type="button" class="skull-react${skulled ? " skulled" : ""}"
+          id="skull-btn"${skulled ? " disabled" : ""}
+          aria-label="appreciate this post" title="appreciate">
+          <span class="skull-icon">☠</span>
+          <span class="skull-count">${escHtml(String(p.skullCount || 0))}</span>
+        </button>`;
         el.innerHTML = `
           <div class="post-full-meta">
             <span>${escHtml(p.category)}</span>
@@ -723,7 +777,10 @@
           <h1 class="post-full-title">${escHtml(p.title)}</h1>
           <div class="post-full-content">${escHtml(p.content)}</div>
           ${mediaHtml}
+          ${skullBtnHtml}
         `;
+        const btn = document.getElementById("skull-btn");
+        if (btn && !skulled) btn.addEventListener("click", () => skullPost(p.postId, btn));
       } catch {
         el.innerHTML = `<div class="empty-msg">post not found</div>`;
       }
