@@ -24,6 +24,7 @@ app.use(
 // Redirect HTTP → HTTPS in production (Railway sets x-forwarded-proto)
 if (process.env.NODE_ENV === "production") {
   app.use((req, res, next) => {
+    if (req.path === "/health") return next();
     if (req.header("x-forwarded-proto") !== "https") {
       return res.redirect(301, `https://${req.header("host")}${req.url}`);
     }
