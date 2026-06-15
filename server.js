@@ -8,7 +8,11 @@ const crypto = require("crypto");
 const fs = require("fs");
 
 const app = express();
-app.set("trust proxy", true);
+// Trust the platform proxy in production (Railway = 1 hop) so client IPs and
+// x-forwarded-proto are read correctly. `true` is permissive — it lets clients spoof
+// X-Forwarded-For to bypass IP rate limiting — so use a specific hop count. Locally
+// there is no proxy, so trust nothing.
+app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 const PORT = process.env.PORT || 3000;
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
@@ -45,7 +49,8 @@ function serveIndex(req, res) {
   const nonce = crypto.randomBytes(16).toString("base64url");
   const html = INDEX_HTML
     .replace("<script>", `<script nonce="${nonce}">`)
-    .replace('"__CATEGORIES_JSON__"', JSON.stringify(CATEGORIES));
+    .replace('"__CATEGORIES_JSON__"', JSON.stringify(CATEGORIES))
+    .replace('"__REACTIONS_JSON__"', JSON.stringify(REACTIONS));
   res.set(
     "Content-Security-Policy",
     [
@@ -149,19 +154,39 @@ function validateMedia(mediaArray) {
 }
 
 // === Post Serialization ===
+// Merge the reactions map/object with the legacy skullCount field into a plain
+// { key: count } object so old skulls keep showing alongside the new set.
+function normalizeReactions(raw, skullCount) {
+  const out = {};
+  if (raw instanceof Map) {
+    for (const [k, v] of raw) out[k] = v;
+  } else if (raw && typeof raw === "object") {
+    Object.assign(out, raw);
+  }
+  if (skullCount) out.skull = (out.skull || 0) + skullCount;
+  return out;
+}
+
 function serializePostForList(post) {
-  const { media, ...rest } = post;
+  const { media, reactions, skullCount, ...rest } = post;
   const arr = Array.isArray(media) ? media : [];
   return {
     ...rest,
-    skullCount: rest.skullCount || 0,
+    reactions: normalizeReactions(reactions, skullCount),
+    viewCount: rest.viewCount || 0,
     mediaCount: arr.length,
     mediaThumbnail: arr.length > 0 ? { id: arr[0].id, type: arr[0].type } : null,
   };
 }
 
 function serializePostForDetail(post) {
-  return typeof post.toObject === "function" ? post.toObject() : post;
+  const obj = typeof post.toObject === "function" ? post.toObject() : post;
+  const { reactions, skullCount, ...rest } = obj;
+  return {
+    ...rest,
+    reactions: normalizeReactions(reactions, skullCount),
+    viewCount: rest.viewCount || 0,
+  };
 }
 
 // === MongoDB Connection ===
@@ -203,6 +228,14 @@ app.get("/health", (req, res) => {
 
 // === Schema ===
 const CATEGORIES = ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"];
+// Reaction set (key + display glyph + accessible label). Injected into the page.
+const REACTIONS = [
+  { key: "skull", glyph: "☠", label: "appreciate" },
+  { key: "star", glyph: "✦", label: "shine" },
+  { key: "bloom", glyph: "❀", label: "bloom" },
+  { key: "moon", glyph: "☾", label: "linger" },
+];
+const REACTION_KEYS = new Set(REACTIONS.map((r) => r.key));
 const CONTENT_MAX = 50_000;
 
 const postSchema = new mongoose.Schema({
@@ -216,11 +249,14 @@ const postSchema = new mongoose.Schema({
     data: { type: String },
   }],
   skullCount: { type: Number, default: 0, min: 0 },
+  reactions: { type: Map, of: Number, default: {} },
+  viewCount: { type: Number, default: 0, min: 0 },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
 postSchema.index({ createdAt: -1 });
 postSchema.index({ category: 1, createdAt: -1 });
+postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
 // === Routes ===
@@ -232,9 +268,20 @@ app.get("/api/posts", async (req, res) => {
     if (req.query.category && CATEGORIES.includes(req.query.category)) {
       query.category = req.query.category;
     }
-    const posts = await Post.find(query, "postId title category content media skullCount createdAt updatedAt")
-      .sort({ createdAt: -1 })
-      .lean();
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    const isSearch = q.length > 0;
+    if (isSearch) query.$text = { $search: q };
+
+    let projection = "postId title category content media skullCount reactions viewCount createdAt updatedAt";
+    let cursor = Post.find(query, projection);
+    if (isSearch) {
+      cursor = cursor
+        .select({ score: { $meta: "textScore" } })
+        .sort({ score: { $meta: "textScore" } });
+    } else {
+      cursor = cursor.sort({ createdAt: -1 });
+    }
+    const posts = await cursor.lean();
     res.json({ posts: posts.map(serializePostForList) });
   } catch (err) {
     console.error("List posts error:", err.message);
@@ -242,10 +289,18 @@ app.get("/api/posts", async (req, res) => {
   }
 });
 
-// Get single post (public)
+// Get single post (public). Counts a view for anonymous readers only — skip when an
+// Authorization header is present so the owner's own loads/edits don't inflate it.
 app.get("/api/posts/:id", validatePostId, async (req, res) => {
   try {
-    const post = await Post.findOne({ postId: req.params.id });
+    const countView = !req.headers.authorization;
+    const post = countView
+      ? await Post.findOneAndUpdate(
+          { postId: req.params.id },
+          { $inc: { viewCount: 1 } },
+          { new: true },
+        )
+      : await Post.findOne({ postId: req.params.id });
     if (!post) return res.status(404).json({ error: "not found" });
     res.json({ post: serializePostForDetail(post) });
   } catch (err) {
@@ -254,18 +309,22 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
   }
 });
 
-// Skull (appreciate) a post (public, rate-limited)
-app.post("/api/posts/:id/skull", reactionLimiter, validatePostId, async (req, res) => {
+// React to a post (public, rate-limited)
+app.post("/api/posts/:id/react", reactionLimiter, validatePostId, async (req, res) => {
   try {
+    const { type } = req.body || {};
+    if (typeof type !== "string" || !REACTION_KEYS.has(type)) {
+      return res.status(400).json({ error: "invalid reaction type" });
+    }
     const post = await Post.findOneAndUpdate(
       { postId: req.params.id },
-      { $inc: { skullCount: 1 } },
-      { new: true, projection: { skullCount: 1 } },
+      { $inc: { [`reactions.${type}`]: 1 } },
+      { new: true, projection: { reactions: 1, skullCount: 1 } },
     );
     if (!post) return res.status(404).json({ error: "not found" });
-    res.json({ skullCount: post.skullCount });
+    res.json({ reactions: normalizeReactions(post.reactions, post.skullCount) });
   } catch (err) {
-    console.error("Skull error:", err.message);
+    console.error("React error:", err.message);
     res.status(500).json({ error: "server error" });
   }
 });

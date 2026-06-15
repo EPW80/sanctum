@@ -96,12 +96,29 @@
       }
       .icon-btn:hover { color: var(--ink); }
 
+      /* === Search === */
+      .search-input {
+        width: 100%;
+        margin-top: 24px;
+        padding: 10px 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg-surface);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 0.95rem;
+        outline: none;
+        transition: border-color 0.2s;
+      }
+      .search-input:focus { border-color: var(--ink-dim); }
+      .search-input::placeholder { color: var(--ink-dim); }
+
       /* === Category Nav === */
       .cat-nav {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        padding: 20px 0 24px;
+        padding: 16px 0 24px;
       }
       .cat-pill {
         padding: 5px 14px;
@@ -216,18 +233,49 @@
       .post-full-content {
         font-size: 1rem;
         line-height: 1.8;
-        white-space: pre-wrap;
         word-wrap: break-word;
+      }
+      .post-full-content > * + * { margin-top: 1.1em; }
+      .post-full-content h1, .post-full-content h2, .post-full-content h3,
+      .post-full-content h4, .post-full-content h5, .post-full-content h6 {
+        font-family: "Newsreader", serif;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .post-full-content h1 { font-size: 1.6rem; }
+      .post-full-content h2 { font-size: 1.4rem; }
+      .post-full-content h3 { font-size: 1.2rem; }
+      .post-full-content h4, .post-full-content h5, .post-full-content h6 { font-size: 1.05rem; }
+      .post-full-content ul, .post-full-content ol { padding-left: 1.4em; }
+      .post-full-content li { margin-top: 0.3em; }
+      .post-full-content a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+      .post-full-content blockquote {
+        border-left: 2px solid var(--border);
+        padding-left: 1em;
+        color: var(--ink-dim);
+        font-style: italic;
+      }
+      .post-full-content code {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.88em;
+        background: var(--accent-soft);
+        padding: 0.12em 0.4em;
+        border-radius: 4px;
       }
       .post-media { margin-top: 32px; display: flex; flex-direction: column; gap: 16px; }
       .post-media img { max-width: 100%; border-radius: 8px; }
       .post-media audio, .post-media video { max-width: 100%; border-radius: 8px; }
 
-      .skull-react {
+      .react-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 32px;
+      }
+      .react-btn {
         display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
-        margin-top: 32px;
+        gap: 0.45rem;
         padding: 8px 14px;
         background: transparent;
         border: 1px solid var(--border);
@@ -238,18 +286,18 @@
         cursor: pointer;
         transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
-      .skull-react:hover:not(:disabled) {
+      .react-btn:hover:not(:disabled) {
         border-color: var(--ink-dim);
         color: var(--ink);
       }
-      .skull-react.skulled {
+      .react-btn.reacted {
         background: var(--accent-soft);
         border-color: var(--accent-soft);
         color: var(--ink);
         cursor: default;
       }
-      .skull-react .skull-icon { font-size: 1.15em; line-height: 1; }
-      .skull-react .skull-count { font-variant-numeric: tabular-nums; }
+      .react-btn .react-icon { font-size: 1.15em; line-height: 1; }
+      .react-btn .react-count { font-variant-numeric: tabular-nums; }
 
       /* === Admin === */
       #admin-view { padding: 48px 0 80px; }
@@ -506,6 +554,7 @@
         </div>
       </header>
       <div class="container">
+        <input type="search" id="search-input" class="search-input" placeholder="search…" autocomplete="off" aria-label="search posts" />
         <nav class="cat-nav" id="cat-nav"></nav>
         <div id="post-list" class="post-list"></div>
         <div id="board-error" class="error-msg hidden"></div>
@@ -596,7 +645,7 @@
 
     <script>
     // === State ===
-    const state = { category: null, posts: [], editingId: null, pendingMedia: [] };
+    const state = { category: null, q: "", posts: [], editingId: null, pendingMedia: [] };
     let adminToken = sessionStorage.getItem("exxk_admin_token") || null;
 
     // === Session Timeout (30 min inactivity) ===
@@ -634,6 +683,76 @@
     const formatDate = ts => new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     const genId = prefix => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+    function readingTime(text) {
+      const words = (text || "").trim().split(/\s+/).filter(Boolean).length;
+      return `${Math.max(1, Math.round(words / 200))} min read`;
+    }
+
+    // Strip markdown markers for clean plain-text excerpts.
+    function stripMarkdown(s) {
+      return (s || "")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+        .replace(/^\s{0,3}>\s?/gm, "")
+        .replace(/^\s*[-*+]\s+/gm, "")
+        .replace(/^\s*\d+\.\s+/gm, "")
+        .replace(/[*_`#>]/g, "");
+    }
+
+    // Markdown → HTML. XSS-safe: escape first, then apply a small whitelist of
+    // transforms to the already-escaped text so no raw user HTML can survive.
+    function mdInline(s) {
+      s = s.replace(/`([^`]+)`/g, (m, c) => `<code>${c}</code>`);
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
+        if (!/^(https?:\/\/|\/)/.test(url)) return m;
+        return `<a href="${url.replace(/"/g, "%22")}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+      });
+      return s;
+    }
+
+    function renderMarkdown(src) {
+      const lines = escHtml(src).split("\n");
+      const isList = l => /^\s*[-*+]\s+/.test(l);
+      const isOrdered = l => /^\s*\d+\.\s+/.test(l);
+      const isQuote = l => /^\s{0,3}&gt;\s?/.test(l); // '>' is already escaped at this point
+      const isHeading = l => /^\s{0,3}#{1,6}\s+/.test(l);
+      const blocks = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) { i++; continue; }
+        const h = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+        if (h) { blocks.push(`<h${h[1].length}>${mdInline(h[2].trim())}</h${h[1].length}>`); i++; continue; }
+        if (isQuote(line)) {
+          const buf = [];
+          while (i < lines.length && isQuote(lines[i])) { buf.push(lines[i].replace(/^\s{0,3}&gt;\s?/, "")); i++; }
+          blocks.push(`<blockquote>${mdInline(buf.join("<br>"))}</blockquote>`);
+          continue;
+        }
+        if (isList(line)) {
+          const buf = [];
+          while (i < lines.length && isList(lines[i])) { buf.push(`<li>${mdInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`); i++; }
+          blocks.push(`<ul>${buf.join("")}</ul>`);
+          continue;
+        }
+        if (isOrdered(line)) {
+          const buf = [];
+          while (i < lines.length && isOrdered(lines[i])) { buf.push(`<li>${mdInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`); i++; }
+          blocks.push(`<ol>${buf.join("")}</ol>`);
+          continue;
+        }
+        const buf = [];
+        while (i < lines.length && lines[i].trim() && !isHeading(lines[i]) && !isQuote(lines[i]) && !isList(lines[i]) && !isOrdered(lines[i])) {
+          buf.push(lines[i]); i++;
+        }
+        blocks.push(`<p>${mdInline(buf.join("<br>"))}</p>`);
+      }
+      return blocks.join("");
+    }
+
     function mediaTypeHtml(type, data, context) {
       if (!type) return "";
       const full = context === "full";
@@ -657,22 +776,22 @@
       return data;
     }
 
-    async function skullPost(postId, btn) {
-      if (btn.classList.contains("skulled") || btn.disabled) return;
+    async function reactPost(postId, type, btn) {
+      if (btn.classList.contains("reacted") || btn.disabled) return;
       btn.disabled = true;
-      btn.classList.add("skulled");
-      const countEl = btn.querySelector(".skull-count");
+      btn.classList.add("reacted");
+      const countEl = btn.querySelector(".react-count");
       const prev = parseInt(countEl.textContent, 10) || 0;
       countEl.textContent = String(prev + 1);
       try {
-        const data = await api("POST", `/posts/${postId}/skull`);
-        countEl.textContent = String(data.skullCount);
-        localStorage.setItem(`exxk_skulled_${postId}`, "1");
+        const data = await api("POST", `/posts/${postId}/react`, { type });
+        countEl.textContent = String((data.reactions && data.reactions[type]) || prev + 1);
+        localStorage.setItem(`exxk_react_${postId}_${type}`, "1");
       } catch (err) {
-        console.error("skull:", err);
+        console.error("react:", err);
         countEl.textContent = String(prev);
         btn.disabled = false;
-        btn.classList.remove("skulled");
+        btn.classList.remove("reacted");
       }
     }
 
@@ -696,12 +815,15 @@
       } else {
         document.getElementById("board-view").classList.remove("hidden");
         state.category = null;
+        state.q = "";
+        document.getElementById("search-input").value = "";
         loadBoard();
       }
     }
 
     // === Board ===
     const CATEGORIES = "__CATEGORIES_JSON__";
+    const REACTIONS = "__REACTIONS_JSON__";
 
     function renderCategoryNav() {
       const nav = document.getElementById("cat-nav");
@@ -718,7 +840,10 @@
       const errEl = document.getElementById("board-error");
       errEl.classList.add("hidden");
       try {
-        const qs = state.category ? `?category=${state.category}` : "";
+        const params = new URLSearchParams();
+        if (state.category) params.set("category", state.category);
+        if (state.q) params.set("q", state.q);
+        const qs = params.toString() ? `?${params}` : "";
         const data = await api("GET", `/posts${qs}`);
         state.posts = data.posts || [];
       } catch (err) {
@@ -733,11 +858,11 @@
       const el = document.getElementById("post-list");
       const posts = state.posts;
       if (!posts.length) {
-        el.innerHTML = `<div class="empty-msg">nothing here yet</div>`;
+        el.innerHTML = `<div class="empty-msg">${state.q ? "no matches" : "nothing here yet"}</div>`;
         return;
       }
       el.innerHTML = posts.map(p => {
-        const excerpt = (p.content || "").slice(0, 180).replace(/\n/g, " ");
+        const excerpt = stripMarkdown(p.content || "").slice(0, 180).replace(/\n/g, " ");
         const thumb = p.mediaThumbnail ? mediaTypeHtml(p.mediaThumbnail.type, null, "thumb") : "";
         return `<a class="post-card" href="#/post/${escHtml(p.postId)}">
           <div class="post-meta">
@@ -761,26 +886,33 @@
         if (p.media && p.media.length) {
           mediaHtml = `<div class="post-media">${p.media.map(m => mediaTypeHtml(m.type, m.data, "full")).join("")}</div>`;
         }
-        const skulled = localStorage.getItem(`exxk_skulled_${p.postId}`) === "1";
-        const skullBtnHtml = `<button type="button" class="skull-react${skulled ? " skulled" : ""}"
-          id="skull-btn"${skulled ? " disabled" : ""}
-          aria-label="appreciate this post" title="appreciate">
-          <span class="skull-icon">☠</span>
-          <span class="skull-count">${escHtml(String(p.skullCount || 0))}</span>
-        </button>`;
+        const reactionsHtml = REACTIONS.map(r => {
+          const reacted = localStorage.getItem(`exxk_react_${p.postId}_${r.key}`) === "1";
+          const count = (p.reactions && p.reactions[r.key]) || 0;
+          return `<button type="button" class="react-btn${reacted ? " reacted" : ""}"
+            data-type="${escHtml(r.key)}"${reacted ? " disabled" : ""}
+            aria-label="${escHtml(r.label)}" title="${escHtml(r.label)}">
+            <span class="react-icon">${escHtml(r.glyph)}</span>
+            <span class="react-count">${escHtml(String(count))}</span>
+          </button>`;
+        }).join("");
         el.innerHTML = `
           <div class="post-full-meta">
             <span>${escHtml(p.category)}</span>
             <span>${formatDate(p.createdAt)}</span>
+            <span>${escHtml(readingTime(p.content))}</span>
+            <span>${escHtml(String(p.viewCount || 0))} ${p.viewCount === 1 ? "view" : "views"}</span>
             ${p.updatedAt && p.updatedAt !== p.createdAt ? `<span>(edited)</span>` : ""}
           </div>
           <h1 class="post-full-title">${escHtml(p.title)}</h1>
-          <div class="post-full-content">${escHtml(p.content)}</div>
+          <div class="post-full-content">${renderMarkdown(p.content)}</div>
           ${mediaHtml}
-          ${skullBtnHtml}
+          <div class="react-row">${reactionsHtml}</div>
         `;
-        const btn = document.getElementById("skull-btn");
-        if (btn && !skulled) btn.addEventListener("click", () => skullPost(p.postId, btn));
+        el.querySelector(".react-row").addEventListener("click", (ev) => {
+          const btn = ev.target.closest(".react-btn");
+          if (btn && !btn.classList.contains("reacted")) reactPost(p.postId, btn.dataset.type, btn);
+        });
       } catch {
         el.innerHTML = `<div class="empty-msg">post not found</div>`;
       }
@@ -1022,6 +1154,12 @@
     const catSelect = document.getElementById("compose-category");
     CATEGORIES.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; catSelect.appendChild(o); });
     catSelect.value = "note";
+    let searchTimer = null;
+    document.getElementById("search-input").addEventListener("input", (e) => {
+      const val = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { state.q = val.trim(); loadBoard(); }, 250);
+    });
     document.getElementById("btn-post-back").addEventListener("click", () => { location.hash = "#/"; });
     document.getElementById("btn-admin-logout").addEventListener("click", adminLogout);
     document.getElementById("form-admin-login").addEventListener("submit", adminAuth);
