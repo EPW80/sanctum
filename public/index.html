@@ -826,6 +826,26 @@
     }
 
     // === Router ===
+    // The board's filter state lives in the URL hash (#/?q=…&category=…) so a search
+    // or category view is shareable and bookmarkable. These two helpers translate
+    // between the hash and { q, category }.
+    function parseBoardParams(hash) {
+      const qi = hash.indexOf("?");
+      const sp = new URLSearchParams(qi >= 0 ? hash.slice(qi + 1) : "");
+      const category = sp.get("category");
+      return {
+        q: sp.get("q") || "",
+        category: category && CATEGORIES.includes(category) ? category : null,
+      };
+    }
+    function boardHash(q, category) {
+      const sp = new URLSearchParams();
+      if (category) sp.set("category", category);
+      if (q) sp.set("q", q);
+      const s = sp.toString();
+      return s ? `#/?${s}` : "#/";
+    }
+
     function route() {
       const hash = location.hash || "#/";
       const views = ["board-view", "post-view", "admin-view"];
@@ -844,9 +864,11 @@
         }
       } else {
         document.getElementById("board-view").classList.remove("hidden");
-        state.category = null;
-        state.q = "";
-        document.getElementById("search-input").value = "";
+        const { q, category } = parseBoardParams(hash);
+        state.category = category;
+        state.q = q;
+        const input = document.getElementById("search-input");
+        if (input.value !== q) input.value = q; // don't disrupt the caret while typing
         loadBoard();
       }
     }
@@ -864,7 +886,7 @@
       nav.innerHTML = pills.join("");
     }
 
-    function filterCat(cat) { state.category = cat; loadBoard(); }
+    function filterCat(cat) { location.hash = boardHash(state.q, cat); }
 
     // Reset to the first page (category/search change, initial load).
     async function loadBoard() { return fetchPosts(false); }
@@ -1207,7 +1229,7 @@
     document.getElementById("search-input").addEventListener("input", (e) => {
       const val = e.target.value;
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => { state.q = val.trim(); loadBoard(); }, 250);
+      searchTimer = setTimeout(() => { location.hash = boardHash(val.trim(), state.category); }, 250);
     });
     document.getElementById("btn-post-back").addEventListener("click", () => { location.hash = "#/"; });
     document.getElementById("btn-admin-logout").addEventListener("click", adminLogout);
