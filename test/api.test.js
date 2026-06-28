@@ -1,0 +1,242 @@
+// Integration tests for the Sanctum API. Boots the real server as a subprocess
+// against a throwaway database on the local mongod, exercises the HTTP surface,
+// then drops the database. Uses only Node built-ins (node:test, fetch) — no deps.
+//
+// Run: npm test   (requires a local mongod on 27017)
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const mongoose = require("mongoose");
+
+const PORT = 4010 + (process.pid % 500);
+const BASE = `http://localhost:${PORT}`;
+const TOKEN = "test-token-123";
+const DB = `sanctum_test_${process.pid}`;
+const MONGODB_URI = `mongodb://localhost:27017/${DB}`;
+
+// 1x1 transparent PNG as a base64 data URI.
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+let proc;
+
+function api(method, path, { token, body } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return fetch(`${BASE}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+}
+
+async function createPost(overrides = {}) {
+  const res = await api("POST", "/api/posts", {
+    token: TOKEN,
+    body: { title: "T", category: "note", content: "body", ...overrides },
+  });
+  return res;
+}
+
+before(async () => {
+  proc = spawn("node", ["server.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(PORT), AUTH_TOKEN: TOKEN, MONGODB_URI, NODE_ENV: "test" },
+    stdio: "ignore",
+  });
+  // Wait for the server + DB to be ready.
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    try {
+      const r = await fetch(`${BASE}/health`);
+      const j = await r.json();
+      if (j.status === "ok") break;
+    } catch {
+      /* not up yet */
+    }
+    if (Date.now() > deadline) throw new Error("server did not become ready");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+});
+
+after(async () => {
+  if (proc) proc.kill("SIGKILL");
+  await mongoose.connect(MONGODB_URI);
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+});
+
+// === Auth ===
+test("auth: write without token is 401", async () => {
+  const res = await api("POST", "/api/posts", { body: { title: "x", content: "y" } });
+  assert.equal(res.status, 401);
+});
+
+test("auth: wrong token is 401", async () => {
+  const res = await api("POST", "/api/posts", { token: "nope", body: { title: "x", content: "y" } });
+  assert.equal(res.status, 401);
+});
+
+test("auth: check with valid token is ok", async () => {
+  const res = await api("GET", "/api/auth/check", { token: TOKEN });
+  assert.equal(res.status, 200);
+});
+
+// === Create validation ===
+test("create: missing title is 400", async () => {
+  const res = await api("POST", "/api/posts", { token: TOKEN, body: { content: "y" } });
+  assert.equal(res.status, 400);
+});
+
+test("create: missing content is 400", async () => {
+  const res = await api("POST", "/api/posts", { token: TOKEN, body: { title: "x" } });
+  assert.equal(res.status, 400);
+});
+
+test("create: invalid category is 400", async () => {
+  const res = await createPost({ category: "bogus" });
+  assert.equal(res.status, 400);
+});
+
+test("create: rejects media item with neither data nor fileId", async () => {
+  const res = await createPost({ media: [{ id: "x", type: "image/png" }] });
+  assert.equal(res.status, 400);
+});
+
+test("create: valid post returns 201 with postId", async () => {
+  const res = await createPost({ title: "Hello", content: "world" });
+  assert.equal(res.status, 201);
+  const { post } = await res.json();
+  assert.match(post.postId, /^post_\d+_[a-z0-9]+$/);
+});
+
+// === List, pagination, media stripping, search ===
+test("list: paginates with limit + before cursor and reports hasMore", async () => {
+  for (let i = 0; i < 3; i++) {
+    await createPost({ title: `Page ${i}`, content: `c${i}` });
+    await new Promise((r) => setTimeout(r, 5)); // distinct createdAt
+  }
+  const r1 = await (await api("GET", "/api/posts?limit=2")).json();
+  assert.equal(r1.posts.length, 2);
+  assert.equal(r1.hasMore, true);
+  assert.ok(r1.nextCursor);
+
+  const r2 = await (await api("GET", `/api/posts?limit=2&before=${encodeURIComponent(r1.nextCursor)}`)).json();
+  // Cursor strictly advances: no overlap between pages.
+  const ids1 = new Set(r1.posts.map((p) => p.postId));
+  assert.ok(r2.posts.every((p) => !ids1.has(p.postId)));
+});
+
+test("list: strips media bytes, keeps thumbnail with url", async () => {
+  await createPost({ title: "withmedia", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] });
+  const data = await (await api("GET", "/api/posts?q=withmedia")).json();
+  const post = data.posts.find((p) => p.title === "withmedia");
+  assert.ok(post, "search found the post");
+  assert.equal("media" in post, false); // no media array/bytes on list items
+  assert.equal(post.mediaCount, 1);
+  assert.match(post.mediaThumbnail.url, /^\/api\/media\/[a-f0-9]{24}$/);
+});
+
+test("list: filters by category", async () => {
+  await createPost({ title: "poem one", category: "poem", content: "c" });
+  const data = await (await api("GET", "/api/posts?category=poem")).json();
+  assert.ok(data.posts.length > 0);
+  assert.ok(data.posts.every((p) => p.category === "poem"));
+});
+
+// === Single post + views ===
+test("get: invalid id is 400, missing id is 404", async () => {
+  assert.equal((await api("GET", "/api/posts/not-valid")).status, 400);
+  assert.equal((await api("GET", "/api/posts/post_1700000000000_zzzz")).status, 404);
+});
+
+test("get: anonymous read increments viewCount, authed read does not", async () => {
+  const { post } = await (await createPost({ title: "views", content: "c" })).json();
+  await api("GET", `/api/posts/${post.postId}`); // anon → +1
+  const after1 = await (await api("GET", `/api/posts/${post.postId}`)).json(); // anon → +1 (reads value=2 incl this)
+  assert.equal(after1.post.viewCount, 2);
+  const authed = await (await api("GET", `/api/posts/${post.postId}`, { token: TOKEN })).json();
+  assert.equal(authed.post.viewCount, 2); // unchanged by authed read
+});
+
+// === Media: GridFS serving, Range, lifecycle cleanup ===
+test("media: stored in GridFS and served with correct headers + Range", async () => {
+  const { post } = await (
+    await createPost({ title: "mediapost", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
+  ).json();
+  const url = post.media[0].url;
+  assert.match(url, /^\/api\/media\/[a-f0-9]{24}$/);
+
+  const full = await api("GET", url);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get("content-type"), "image/png");
+  assert.equal(full.headers.get("accept-ranges"), "bytes");
+
+  const ranged = await fetch(`${BASE}${url}`, { headers: { Range: "bytes=0-9" } });
+  assert.equal(ranged.status, 206);
+  assert.match(ranged.headers.get("content-range"), /^bytes 0-9\/\d+$/);
+});
+
+test("media: invalid id 400, missing id 404", async () => {
+  assert.equal((await api("GET", "/api/media/zzz")).status, 400);
+  assert.equal((await api("GET", "/api/media/0123456789abcdef01234567")).status, 404);
+});
+
+test("media: removing item on update deletes the GridFS file", async () => {
+  const { post } = await (
+    await createPost({ title: "todrop", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
+  ).json();
+  const url = post.media[0].url;
+  assert.equal((await api("GET", url)).status, 200);
+
+  const upd = await api("PUT", `/api/posts/${post.postId}`, { token: TOKEN, body: { media: [] } });
+  assert.equal(upd.status, 200);
+  assert.equal((await api("GET", url)).status, 404); // file gone
+});
+
+test("media: deleting post removes its GridFS files", async () => {
+  const { post } = await (
+    await createPost({ title: "todelete", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
+  ).json();
+  const url = post.media[0].url;
+  const del = await api("DELETE", `/api/posts/${post.postId}`, { token: TOKEN });
+  assert.equal(del.status, 200);
+  assert.equal((await api("GET", url)).status, 404);
+  assert.equal((await api("GET", `/api/posts/${post.postId}`)).status, 404);
+});
+
+test("update: keeps existing media when re-sent by fileId", async () => {
+  const { post } = await (
+    await createPost({ title: "keepmedia", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
+  ).json();
+  const keep = post.media[0];
+  const upd = await api("PUT", `/api/posts/${post.postId}`, {
+    token: TOKEN,
+    body: { content: "edited", media: [{ id: keep.id, type: keep.type, fileId: keep.fileId }] },
+  });
+  assert.equal(upd.status, 200);
+  assert.equal((await api("GET", keep.url)).status, 200); // file still there
+});
+
+// === Reactions ===
+test("react: valid type increments, invalid type 400", async () => {
+  const { post } = await (await createPost({ title: "react", content: "c" })).json();
+  const ok = await api("POST", `/api/posts/${post.postId}/react`, { body: { type: "star" } });
+  assert.equal(ok.status, 200);
+  const { reactions } = await ok.json();
+  assert.equal(reactions.star, 1);
+  const bad = await api("POST", `/api/posts/${post.postId}/react`, { body: { type: "nope" } });
+  assert.equal(bad.status, 400);
+});
+
+// === RSS feed ===
+test("feed: serves RSS with correct content-type and items", async () => {
+  await createPost({ title: "FeedItem", content: "in the feed" });
+  const res = await api("GET", "/feed.xml");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /application\/rss\+xml/);
+  const xml = await res.text();
+  assert.match(xml, /<rss version="2\.0"/);
+  assert.match(xml, /<title>FeedItem<\/title>/);
+});

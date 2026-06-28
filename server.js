@@ -489,7 +489,7 @@ app.get("/api/posts", async (req, res) => {
     // Exclude full media base64 from the list — only the first item's id/type is
     // needed for a thumbnail. Keeps list payloads and DB reads small as posts grow.
     const projection =
-      "postId title category content media.id media.type skullCount reactions viewCount createdAt updatedAt";
+      "postId title category content media.id media.type media.fileId skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
     if (isSearch) {
       cursor = cursor
