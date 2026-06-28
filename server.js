@@ -168,23 +168,42 @@ const reactionLimiter = rateLimit({
 app.use(express.static(path.join(__dirname, "public")));
 
 // === Auth Middleware ===
+// Timing-safe check of the Bearer token. Returns a boolean so read endpoints can
+// optionally elevate (e.g. admin sees drafts) without short-circuiting the response.
+function tokenValid(req) {
+  if (!AUTH_TOKEN) return false;
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return false;
+  const token = header.slice(7);
+  const expectedHash = crypto.createHash("sha256").update(AUTH_TOKEN).digest();
+  const tokenHash = crypto.createHash("sha256").update(token).digest();
+  return crypto.timingSafeEqual(tokenHash, expectedHash);
+}
+
 function requireAuth(req, res, next) {
   if (!AUTH_TOKEN) {
     return res
       .status(503)
       .json({ error: "server not configured — AUTH_TOKEN missing" });
   }
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "unauthorized" });
-  }
-  const token = header.slice(7);
-  const expectedHash = crypto.createHash("sha256").update(AUTH_TOKEN).digest();
-  const tokenHash = crypto.createHash("sha256").update(token).digest();
-  if (!crypto.timingSafeEqual(tokenHash, expectedHash)) {
+  if (!tokenValid(req)) {
     return res.status(401).json({ error: "unauthorized" });
   }
   next();
+}
+
+// A post is publicly visible unless it's a draft or scheduled for the future.
+// `$ne: "draft"` and `publishAt: null` both match documents missing the field, so
+// pre-existing posts (which have neither) stay visible with no migration.
+function publicFilter() {
+  return {
+    status: { $ne: "draft" },
+    $or: [{ publishAt: null }, { publishAt: { $lte: new Date() } }],
+  };
+}
+
+function isPubliclyVisible(post) {
+  return post.status !== "draft" && (!post.publishAt || new Date(post.publishAt) <= new Date());
 }
 
 // === Post ID Validation ===
@@ -450,6 +469,8 @@ const postSchema = new mongoose.Schema({
       size: { type: Number },
     },
   ],
+  status: { type: String, enum: ["draft", "published"], default: "published" },
+  publishAt: { type: Date, default: null },
   skullCount: { type: Number, default: 0, min: 0 },
   reactions: { type: Map, of: Number, default: {} },
   viewCount: { type: Number, default: 0, min: 0 },
@@ -458,6 +479,7 @@ const postSchema = new mongoose.Schema({
 });
 postSchema.index({ createdAt: -1 });
 postSchema.index({ category: 1, createdAt: -1 });
+postSchema.index({ status: 1, publishAt: 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
@@ -475,6 +497,13 @@ app.get("/api/posts", async (req, res) => {
     const isSearch = q.length > 0;
     if (isSearch) query.$text = { $search: q };
 
+    // The admin panel passes ?status=all (with a valid token) to manage drafts and
+    // scheduled posts. Every other caller — including a logged-in admin on the public
+    // board — only ever sees published, due posts.
+    if (!(req.query.status === "all" && tokenValid(req))) {
+      Object.assign(query, publicFilter());
+    }
+
     const limit = Math.min(
       Math.max(parseInt(req.query.limit, 10) || LIST_PAGE_DEFAULT, 1),
       LIST_PAGE_MAX,
@@ -489,7 +518,7 @@ app.get("/api/posts", async (req, res) => {
     // Exclude full media base64 from the list — only the first item's id/type is
     // needed for a thumbnail. Keeps list payloads and DB reads small as posts grow.
     const projection =
-      "postId title category content media.id media.type media.fileId skullCount reactions viewCount createdAt updatedAt";
+      "postId title category content media.id media.type media.fileId status publishAt skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
     if (isSearch) {
       cursor = cursor
@@ -514,19 +543,21 @@ app.get("/api/posts", async (req, res) => {
   }
 });
 
-// Get single post (public). Counts a view for anonymous readers only — skip when an
-// Authorization header is present so the owner's own loads/edits don't inflate it.
+// Get single post. Drafts and not-yet-due scheduled posts 404 for the public but are
+// returned to the authed admin (for preview/edit). Counts a view for anonymous readers
+// of visible posts only — skip when an Authorization header is present so the owner's
+// own loads/edits don't inflate it, and never count a non-public post.
 app.get("/api/posts/:id", validatePostId, async (req, res) => {
   try {
-    const countView = !req.headers.authorization;
-    const post = countView
-      ? await Post.findOneAndUpdate(
-          { postId: req.params.id },
-          { $inc: { viewCount: 1 } },
-          { new: true },
-        )
-      : await Post.findOne({ postId: req.params.id });
+    const post = await Post.findOne({ postId: req.params.id });
     if (!post) return res.status(404).json({ error: "not found" });
+    if (!isPubliclyVisible(post) && !tokenValid(req)) {
+      return res.status(404).json({ error: "not found" });
+    }
+    if (!req.headers.authorization && isPubliclyVisible(post)) {
+      post.viewCount = (post.viewCount || 0) + 1;
+      await Post.updateOne({ postId: req.params.id }, { $inc: { viewCount: 1 } });
+    }
     res.json({ post: serializePostForDetail(post) });
   } catch (err) {
     console.error("Get post error:", err.message);
@@ -562,6 +593,28 @@ app.post(
 );
 
 // Create post (auth required)
+// Validate the publishing controls on a write request. Returns { valid:false, error }
+// or { valid:true, status?, publishAt? } where an undefined field means "not supplied".
+function validatePublish(body) {
+  const out = { valid: true };
+  if (body.status !== undefined) {
+    if (body.status !== "draft" && body.status !== "published") {
+      return { valid: false, error: "status must be draft or published" };
+    }
+    out.status = body.status;
+  }
+  if (body.publishAt !== undefined) {
+    if (body.publishAt === null || body.publishAt === "") {
+      out.publishAt = null;
+    } else {
+      const d = new Date(body.publishAt);
+      if (isNaN(d.getTime())) return { valid: false, error: "invalid publishAt" };
+      out.publishAt = d;
+    }
+  }
+  return out;
+}
+
 app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
   try {
     const { title, category, content, media } = req.body;
@@ -584,6 +637,8 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
     if (category && !CATEGORIES.includes(category)) {
       return res.status(400).json({ error: "invalid category" });
     }
+    const pub = validatePublish(req.body);
+    if (!pub.valid) return res.status(400).json({ error: pub.error });
     let storedMedia = [];
     if (media !== undefined) {
       const mv = validateMedia(media);
@@ -603,6 +658,8 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       category: category || "note",
       content,
       media: storedMedia,
+      status: pub.status || "published",
+      publishAt: pub.publishAt ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -648,6 +705,10 @@ app.put(
         }
         update.content = content;
       }
+      const pub = validatePublish(req.body);
+      if (!pub.valid) return res.status(400).json({ error: pub.error });
+      if (pub.status !== undefined) update.status = pub.status;
+      if (pub.publishAt !== undefined) update.publishAt = pub.publishAt;
       let removedFileIds = [];
       if (media !== undefined) {
         const mv = validateMedia(media);
@@ -718,7 +779,7 @@ app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
 app.get(["/feed.xml", "/rss", "/feed"], async (req, res) => {
   try {
     const base = feedBaseUrl(req);
-    const posts = await Post.find({}, "postId title category content createdAt")
+    const posts = await Post.find(publicFilter(), "postId title category content createdAt")
       .sort({ createdAt: -1 })
       .limit(FEED_MAX)
       .lean();

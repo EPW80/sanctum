@@ -396,6 +396,28 @@
         font-size: 0.8rem;
         color: var(--ink-dim);
       }
+      .status-badge {
+        display: inline-block;
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.1em 0.5em;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        background: var(--accent-soft);
+        color: var(--ink-dim);
+      }
+      .status-badge.status-draft { color: var(--ink); }
+      .preview-banner {
+        font-size: 0.85rem;
+        color: var(--ink-dim);
+        background: var(--accent-soft);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.5em 0.8em;
+        margin-bottom: 18px;
+      }
       .admin-post-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
       /* === Compose Form === */
@@ -627,6 +649,15 @@
               <select id="compose-category"></select>
             </div>
             <div class="form-group">
+              <label for="compose-status">visibility</label>
+              <select id="compose-status">
+                <option value="now">publish now</option>
+                <option value="draft">save as draft</option>
+                <option value="schedule">schedule</option>
+              </select>
+              <input type="datetime-local" id="compose-publish-at" class="hidden" style="margin-top:8px" />
+            </div>
+            <div class="form-group">
               <label for="compose-content">content</label>
               <textarea id="compose-content" placeholder="write something..."></textarea>
             </div>
@@ -698,6 +729,19 @@
     }
 
     const formatDate = ts => new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const formatDateTime = ts => new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+    // Derived publishing state. A post is a draft, scheduled (published with a future
+    // publishAt), or published. Missing status (legacy posts) reads as published.
+    function postPublishState(p) {
+      if (p.status === "draft") return "draft";
+      if (p.publishAt && new Date(p.publishAt) > new Date()) return "scheduled";
+      return "published";
+    }
+    function toLocalDatetimeValue(iso) {
+      const d = new Date(iso);
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
     const genId = prefix => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     function readingTime(text) {
@@ -967,7 +1011,14 @@
             <span class="react-count">${escHtml(String(count))}</span>
           </button>`;
         }).join("");
+        const pubState = postPublishState(p);
+        const banner = pubState === "draft"
+          ? `<div class="preview-banner">draft — not publicly visible</div>`
+          : pubState === "scheduled"
+          ? `<div class="preview-banner">scheduled for ${escHtml(formatDateTime(p.publishAt))} — not yet public</div>`
+          : "";
         el.innerHTML = `
+          ${banner}
           <div class="post-full-meta">
             <span>${escHtml(p.category)}</span>
             <span>${formatDate(p.createdAt)}</span>
@@ -1028,7 +1079,7 @@
 
     async function loadAdminPosts() {
       try {
-        const data = await api("GET", "/posts");
+        const data = await api("GET", "/posts?status=all");
         renderAdminPosts(data.posts || []);
       } catch (err) {
         console.error("loadAdminPosts:", err);
@@ -1042,18 +1093,26 @@
         el.innerHTML = `<div class="empty-msg" style="padding:40px 0">no posts yet</div>`;
         return;
       }
-      el.innerHTML = posts.map(p => `
+      el.innerHTML = posts.map(p => {
+        const st = postPublishState(p);
+        const badge = st === "draft"
+          ? `<span class="status-badge status-draft">draft</span>`
+          : st === "scheduled"
+          ? `<span class="status-badge status-scheduled">scheduled · ${escHtml(formatDateTime(p.publishAt))}</span>`
+          : "";
+        return `
         <div class="admin-post-item">
           <div class="admin-post-info">
             <h3>${escHtml(p.title)}</h3>
-            <span>${escHtml(p.category)} · ${formatDate(p.createdAt)}</span>
+            <span>${escHtml(p.category)} · ${formatDate(p.createdAt)}${badge ? " · " : ""}${badge}</span>
           </div>
           <div class="admin-post-actions">
             <button class="btn btn-sm" data-action="edit" data-postid="${escHtml(p.postId)}">edit</button>
             <button class="btn btn-sm btn-danger" data-action="delete" data-postid="${escHtml(p.postId)}">delete</button>
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     // === Compose ===
@@ -1064,6 +1123,12 @@
       document.getElementById("compose-post-title").value = post ? post.title : "";
       document.getElementById("compose-category").value = post ? post.category : "note";
       document.getElementById("compose-content").value = post ? post.content : "";
+      const statusSel = document.getElementById("compose-status");
+      const pubAtInput = document.getElementById("compose-publish-at");
+      const st = post ? postPublishState(post) : "published";
+      statusSel.value = st === "draft" ? "draft" : st === "scheduled" ? "schedule" : "now";
+      pubAtInput.value = st === "scheduled" ? toLocalDatetimeValue(post.publishAt) : "";
+      pubAtInput.classList.toggle("hidden", statusSel.value !== "schedule");
       document.getElementById("compose-delete-btn").classList.toggle("hidden", !post);
       document.getElementById("compose-error").classList.add("hidden");
       renderMediaPreview();
@@ -1120,7 +1185,18 @@
       if (!title) { errEl.textContent = "title is required"; errEl.classList.remove("hidden"); return; }
       if (!content) { errEl.textContent = "content is required"; errEl.classList.remove("hidden"); return; }
 
-      const body = { title, category, content, media: state.pendingMedia.slice(0, 10) };
+      let status = "published", publishAt = null;
+      const sel = document.getElementById("compose-status").value;
+      if (sel === "draft") {
+        status = "draft";
+      } else if (sel === "schedule") {
+        const v = document.getElementById("compose-publish-at").value;
+        const d = v ? new Date(v) : null;
+        if (!d || isNaN(d.getTime())) { errEl.textContent = "pick a valid publish date/time"; errEl.classList.remove("hidden"); return; }
+        publishAt = d.toISOString();
+      }
+
+      const body = { title, category, content, status, publishAt, media: state.pendingMedia.slice(0, 10) };
 
       try {
         if (state.editingId) {
@@ -1238,6 +1314,9 @@
     document.getElementById("media-upload-area").addEventListener("click", () => document.getElementById("media-file-input").click());
     document.getElementById("media-file-input").addEventListener("change", handleMediaUpload);
     document.getElementById("btn-save").addEventListener("click", savePost);
+    document.getElementById("compose-status").addEventListener("change", (e) => {
+      document.getElementById("compose-publish-at").classList.toggle("hidden", e.target.value !== "schedule");
+    });
     document.getElementById("btn-cancel-compose").addEventListener("click", hideCompose);
     document.getElementById("compose-delete-btn").addEventListener("click", deleteEditingPost);
     document.getElementById("btn-confirm-cancel").addEventListener("click", closeConfirm);

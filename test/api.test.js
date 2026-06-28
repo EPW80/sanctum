@@ -240,3 +240,60 @@ test("feed: serves RSS with correct content-type and items", async () => {
   assert.match(xml, /<rss version="2\.0"/);
   assert.match(xml, /<title>FeedItem<\/title>/);
 });
+
+// === Drafts & scheduled publishing ===
+// Use the search param to confirm presence/absence (publicFilter applies to search too),
+// avoiding pagination flakiness as the suite accumulates posts.
+async function listTitles(qs, token) {
+  const data = await (await api("GET", `/api/posts${qs}`, token ? { token } : {})).json();
+  return data.posts.map((p) => p.title);
+}
+
+test("draft: hidden from public list, feed, and single GET; visible to admin", async () => {
+  const { post } = await (
+    await createPost({ title: "ZdraftZ", content: "secret draft", status: "draft" })
+  ).json();
+  assert.equal(post.status, "draft");
+
+  assert.ok(!(await listTitles("?q=ZdraftZ")).includes("ZdraftZ"), "absent from public search");
+  const feed = await (await api("GET", "/feed.xml")).text();
+  assert.ok(!feed.includes("ZdraftZ"), "absent from feed");
+  assert.equal((await api("GET", `/api/posts/${post.postId}`)).status, 404, "anon single 404");
+
+  // Admin (valid token) sees it via single GET and ?status=all.
+  assert.equal((await api("GET", `/api/posts/${post.postId}`, { token: TOKEN })).status, 200, "admin single ok");
+  assert.ok((await listTitles("?q=ZdraftZ&status=all", TOKEN)).includes("ZdraftZ"), "present for admin");
+  // ?status=all without a valid token is ignored — draft stays filtered.
+  assert.ok(!(await listTitles("?q=ZdraftZ&status=all")).includes("ZdraftZ"), "status=all ignored without token");
+});
+
+test("scheduled: future hidden publicly, past visible", async () => {
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  const past = new Date(Date.now() - 3600e3).toISOString();
+  const { post: f } = await (await createPost({ title: "ZfutureZ", content: "later", publishAt: future })).json();
+  const { post: p } = await (await createPost({ title: "ZpastZ", content: "earlier", publishAt: past })).json();
+
+  assert.ok(!(await listTitles("?q=ZfutureZ")).includes("ZfutureZ"), "future hidden");
+  assert.equal((await api("GET", `/api/posts/${f.postId}`)).status, 404, "future single 404");
+  assert.ok((await listTitles("?q=ZpastZ")).includes("ZpastZ"), "past visible");
+  assert.equal((await api("GET", `/api/posts/${p.postId}`)).status, 200, "past single ok");
+});
+
+test("legacy post without status/publishAt is publicly visible", async () => {
+  const postId = `post_${Date.now()}_leg1`;
+  const conn = await mongoose.createConnection(MONGODB_URI).asPromise();
+  await conn.collection("posts").insertOne({
+    postId, title: "ZlegacyZ", category: "note", content: "old post", createdAt: new Date(),
+  });
+  await conn.close();
+  assert.ok((await listTitles("?q=ZlegacyZ")).includes("ZlegacyZ"), "legacy visible in list");
+  assert.equal((await api("GET", `/api/posts/${postId}`)).status, 200, "legacy single ok");
+});
+
+test("validation: bad status/publishAt 400; draft create returns draft", async () => {
+  assert.equal((await createPost({ title: "x", content: "y", status: "bogus" })).status, 400);
+  assert.equal((await createPost({ title: "x", content: "y", publishAt: "not-a-date" })).status, 400);
+  const res = await createPost({ title: "okdraft", content: "y", status: "draft" });
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).post.status, "draft");
+});
