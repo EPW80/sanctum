@@ -16,7 +16,10 @@ app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 const PORT = process.env.PORT || 3000;
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
-const INDEX_HTML = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf-8");
+const INDEX_HTML = fs.readFileSync(
+  path.join(__dirname, "public", "index.html"),
+  "utf-8",
+);
 
 // === Security Middleware ===
 app.use(
@@ -47,8 +50,7 @@ app.use((req, res, next) => {
 
 function serveIndex(req, res) {
   const nonce = crypto.randomBytes(16).toString("base64url");
-  const html = INDEX_HTML
-    .replace("<script>", `<script nonce="${nonce}">`)
+  const html = INDEX_HTML.replace("<script>", `<script nonce="${nonce}">`)
     .replace('"__CATEGORIES_JSON__"', JSON.stringify(CATEGORIES))
     .replace('"__REACTIONS_JSON__"', JSON.stringify(REACTIONS));
   res.set(
@@ -79,6 +81,61 @@ const readLimiter = rateLimit({
   validate: { xForwardedForHeader: false },
   message: { error: "too many requests — try again later" },
 });
+
+// Serve media bytes from GridFS (public). Registered before the read limiter so a
+// media-heavy page isn't throttled like API calls. Honors HTTP Range for video.
+app.get("/api/media/:id", async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) {
+    return res.status(400).json({ error: "invalid media id" });
+  }
+  if (!bucket) return res.status(503).json({ error: "media unavailable" });
+  try {
+    const _id = new mongoose.Types.ObjectId(req.params.id);
+    const files = await bucket.find({ _id }).limit(1).toArray();
+    if (!files.length) return res.status(404).json({ error: "not found" });
+    const total = files[0].length;
+    res.set("Content-Type", files[0].contentType || "application/octet-stream");
+    res.set("Accept-Ranges", "bytes");
+    res.set("Cache-Control", "public, max-age=31536000, immutable");
+
+    const range = req.headers.range;
+    if (range) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!m) {
+        res.set("Content-Range", `bytes */${total}`);
+        return res.status(416).end();
+      }
+      let start = m[1] === "" ? 0 : parseInt(m[1], 10);
+      let end = m[2] === "" ? total - 1 : parseInt(m[2], 10);
+      if (isNaN(start) || isNaN(end)) {
+        res.set("Content-Range", `bytes */${total}`);
+        return res.status(416).end();
+      }
+      if (end >= total) end = total - 1;
+      if (start > end || start < 0) {
+        res.set("Content-Range", `bytes */${total}`);
+        return res.status(416).end();
+      }
+      res.status(206);
+      res.set("Content-Range", `bytes ${start}-${end}/${total}`);
+      res.set("Content-Length", String(end - start + 1));
+      bucket
+        .openDownloadStream(_id, { start, end: end + 1 })
+        .on("error", () => res.destroy())
+        .pipe(res);
+    } else {
+      res.set("Content-Length", String(total));
+      bucket
+        .openDownloadStream(_id)
+        .on("error", () => res.destroy())
+        .pipe(res);
+    }
+  } catch (err) {
+    console.error("Media serve error:", err.message);
+    if (!res.headersSent) res.status(500).json({ error: "server error" });
+  }
+});
+
 app.use("/api/", readLimiter);
 
 const writeLimiter = rateLimit({
@@ -113,7 +170,9 @@ app.use(express.static(path.join(__dirname, "public")));
 // === Auth Middleware ===
 function requireAuth(req, res, next) {
   if (!AUTH_TOKEN) {
-    return res.status(503).json({ error: "server not configured — AUTH_TOKEN missing" });
+    return res
+      .status(503)
+      .json({ error: "server not configured — AUTH_TOKEN missing" });
   }
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
@@ -138,17 +197,32 @@ function validatePostId(req, res, next) {
 
 // === Media Validation ===
 function validateMedia(mediaArray) {
-  if (!Array.isArray(mediaArray)) return { valid: false, error: "media must be an array" };
-  if (mediaArray.length > 10) return { valid: false, error: "media limited to 10 items" };
+  if (!Array.isArray(mediaArray))
+    return { valid: false, error: "media must be an array" };
+  if (mediaArray.length > 10)
+    return { valid: false, error: "media limited to 10 items" };
   const ALLOWED_TYPE = /^(image|audio|video)\//;
   const MAX_DATA_LEN = 16_777_216; // base64 ceiling of 12MB
   for (let i = 0; i < mediaArray.length; i++) {
     const m = mediaArray[i];
-    if (!m || typeof m !== "object") return { valid: false, error: `media[${i}]: must be an object` };
-    if (typeof m.id !== "string" || !m.id) return { valid: false, error: `media[${i}]: id required` };
-    if (typeof m.type !== "string" || !ALLOWED_TYPE.test(m.type)) return { valid: false, error: `media[${i}]: type must be image/, audio/, or video/` };
-    if (typeof m.data !== "string") return { valid: false, error: `media[${i}]: data required` };
-    if (m.data.length > MAX_DATA_LEN) return { valid: false, error: `media[${i}]: data exceeds 12MB` };
+    if (!m || typeof m !== "object")
+      return { valid: false, error: `media[${i}]: must be an object` };
+    if (typeof m.id !== "string" || !m.id)
+      return { valid: false, error: `media[${i}]: id required` };
+    if (typeof m.type !== "string" || !ALLOWED_TYPE.test(m.type))
+      return {
+        valid: false,
+        error: `media[${i}]: type must be image/, audio/, or video/`,
+      };
+    // A new upload carries a base64 `data` URI; an existing item being kept carries
+    // a `fileId` reference to an already-stored GridFS file.
+    const hasData = typeof m.data === "string";
+    const hasFileId =
+      typeof m.fileId === "string" && /^[a-f0-9]{24}$/i.test(m.fileId);
+    if (!hasData && !hasFileId)
+      return { valid: false, error: `media[${i}]: data or fileId required` };
+    if (hasData && m.data.length > MAX_DATA_LEN)
+      return { valid: false, error: `media[${i}]: data exceeds 12MB` };
   }
   return { valid: true };
 }
@@ -167,6 +241,14 @@ function normalizeReactions(raw, skullCount) {
   return out;
 }
 
+// URL the client uses to fetch a media item. New items reference a GridFS file;
+// legacy (not-yet-backfilled) items fall back to their inline base64 data URI.
+function mediaUrl(m) {
+  if (m.fileId) return `/api/media/${m.fileId}`;
+  if (typeof m.data === "string") return m.data;
+  return null;
+}
+
 function serializePostForList(post) {
   const { media, reactions, skullCount, ...rest } = post;
   const arr = Array.isArray(media) ? media : [];
@@ -175,15 +257,25 @@ function serializePostForList(post) {
     reactions: normalizeReactions(reactions, skullCount),
     viewCount: rest.viewCount || 0,
     mediaCount: arr.length,
-    mediaThumbnail: arr.length > 0 ? { id: arr[0].id, type: arr[0].type } : null,
+    mediaThumbnail:
+      arr.length > 0
+        ? { id: arr[0].id, type: arr[0].type, url: mediaUrl(arr[0]) }
+        : null,
   };
 }
 
 function serializePostForDetail(post) {
   const obj = typeof post.toObject === "function" ? post.toObject() : post;
-  const { reactions, skullCount, ...rest } = obj;
+  const { reactions, skullCount, media, ...rest } = obj;
+  const arr = Array.isArray(media) ? media : [];
   return {
     ...rest,
+    media: arr.map((m) => ({
+      id: m.id,
+      type: m.type,
+      fileId: m.fileId,
+      url: mediaUrl(m),
+    })),
     reactions: normalizeReactions(reactions, skullCount),
     viewCount: rest.viewCount || 0,
   };
@@ -191,8 +283,16 @@ function serializePostForDetail(post) {
 
 // === RSS Feed Helpers ===
 function xmlEsc(s) {
-  return String(s).replace(/[<>&'"]/g, (c) =>
-    ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c],
+  return String(s).replace(
+    /[<>&'"]/g,
+    (c) =>
+      ({
+        "<": "&lt;",
+        ">": "&gt;",
+        "&": "&amp;",
+        "'": "&apos;",
+        '"': "&quot;",
+      })[c],
   );
 }
 
@@ -229,8 +329,80 @@ async function connectWithRetry(retries = 3) {
 }
 connectWithRetry();
 
-mongoose.connection.on("disconnected", () => { dbReady = false; });
-mongoose.connection.on("reconnected", () => { dbReady = true; });
+mongoose.connection.on("disconnected", () => {
+  dbReady = false;
+});
+mongoose.connection.on("reconnected", () => {
+  dbReady = true;
+});
+
+// === GridFS ===
+// Media bytes live in a GridFS bucket ("media.files"/"media.chunks"), not inline on
+// the post document. Post docs keep only a { fileId } reference.
+let bucket;
+mongoose.connection.once("open", () => {
+  bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+    bucketName: "media",
+  });
+});
+
+const MEDIA_MAX_BYTES = 12 * 1024 * 1024; // 12MB per file (decoded)
+
+// Decode a base64 data URI and stream it into GridFS. Returns a media reference.
+async function storeDataUri(dataUri) {
+  const m = /^data:([^;,]+);base64,(.+)$/s.exec(dataUri);
+  if (!m) throw new Error("invalid data URI");
+  const mime = m[1];
+  const buf = Buffer.from(m[2], "base64");
+  if (buf.length > MEDIA_MAX_BYTES) throw new Error("media exceeds 12MB");
+  const fileId = new mongoose.Types.ObjectId();
+  await new Promise((resolve, reject) => {
+    const ws = bucket.openUploadStreamWithId(fileId, fileId.toString(), {
+      contentType: mime,
+    });
+    ws.on("error", reject);
+    ws.on("finish", resolve);
+    ws.end(buf);
+  });
+  return { fileId, type: mime, size: buf.length };
+}
+
+// Delete GridFS files by id, ignoring any that are already gone.
+async function deleteMediaFiles(fileIds) {
+  for (const id of fileIds) {
+    try {
+      await bucket.delete(new mongoose.Types.ObjectId(id));
+    } catch (err) {
+      if (!/FileNotFound/i.test(err.message))
+        console.error("media delete:", err.message);
+    }
+  }
+}
+
+// Turn an incoming media array (a mix of new base64 `data` items and existing
+// `fileId` references) into stored references, writing any new bytes to GridFS.
+async function persistMedia(mediaArray) {
+  const out = [];
+  for (const m of mediaArray) {
+    if (typeof m.data === "string") {
+      const stored = await storeDataUri(m.data);
+      out.push({
+        id: m.id,
+        type: stored.type,
+        fileId: stored.fileId,
+        size: stored.size,
+      });
+    } else {
+      out.push({
+        id: m.id,
+        type: m.type,
+        fileId: new mongoose.Types.ObjectId(m.fileId),
+        size: m.size,
+      });
+    }
+  }
+  return out;
+}
 
 // === Health Check ===
 app.get("/health", (req, res) => {
@@ -242,7 +414,16 @@ app.get("/health", (req, res) => {
 });
 
 // === Schema ===
-const CATEGORIES = ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"];
+const CATEGORIES = [
+  "thought",
+  "reflection",
+  "poem",
+  "story",
+  "lyric",
+  "sketch",
+  "sound",
+  "note",
+];
 // Reaction set (key + display glyph + accessible label). Injected into the page.
 const REACTIONS = [
   { key: "skull", glyph: "☠", label: "appreciate" },
@@ -261,11 +442,14 @@ const postSchema = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 200 },
   category: { type: String, enum: CATEGORIES, default: "note" },
   content: { type: String, required: true, maxlength: CONTENT_MAX },
-  media: [{
-    id: { type: String },
-    type: { type: String },
-    data: { type: String },
-  }],
+  media: [
+    {
+      id: { type: String },
+      type: { type: String }, // mime, e.g. image/png, video/mp4
+      fileId: { type: mongoose.Schema.Types.ObjectId },
+      size: { type: Number },
+    },
+  ],
   skullCount: { type: Number, default: 0, min: 0 },
   reactions: { type: Map, of: Number, default: {} },
   viewCount: { type: Number, default: 0, min: 0 },
@@ -286,7 +470,8 @@ app.get("/api/posts", async (req, res) => {
     if (req.query.category && CATEGORIES.includes(req.query.category)) {
       query.category = req.query.category;
     }
-    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    const q =
+      typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
     const isSearch = q.length > 0;
     if (isSearch) query.$text = { $search: q };
 
@@ -303,7 +488,8 @@ app.get("/api/posts", async (req, res) => {
 
     // Exclude full media base64 from the list — only the first item's id/type is
     // needed for a thumbnail. Keeps list payloads and DB reads small as posts grow.
-    const projection = "postId title category content media.id media.type skullCount reactions viewCount createdAt updatedAt";
+    const projection =
+      "postId title category content media.id media.type skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
     if (isSearch) {
       cursor = cursor
@@ -317,7 +503,10 @@ app.get("/api/posts", async (req, res) => {
     const hasMore = docs.length > limit;
     const posts = docs.slice(0, limit);
     const last = posts[posts.length - 1];
-    const nextCursor = hasMore && !isSearch && last ? new Date(last.createdAt).toISOString() : null;
+    const nextCursor =
+      hasMore && !isSearch && last
+        ? new Date(last.createdAt).toISOString()
+        : null;
     res.json({ posts: posts.map(serializePostForList), hasMore, nextCursor });
   } catch (err) {
     console.error("List posts error:", err.message);
@@ -346,44 +535,64 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
 });
 
 // React to a post (public, rate-limited)
-app.post("/api/posts/:id/react", reactionLimiter, validatePostId, async (req, res) => {
-  try {
-    const { type } = req.body || {};
-    if (typeof type !== "string" || !REACTION_KEYS.has(type)) {
-      return res.status(400).json({ error: "invalid reaction type" });
+app.post(
+  "/api/posts/:id/react",
+  reactionLimiter,
+  validatePostId,
+  async (req, res) => {
+    try {
+      const { type } = req.body || {};
+      if (typeof type !== "string" || !REACTION_KEYS.has(type)) {
+        return res.status(400).json({ error: "invalid reaction type" });
+      }
+      const post = await Post.findOneAndUpdate(
+        { postId: req.params.id },
+        { $inc: { [`reactions.${type}`]: 1 } },
+        { new: true, projection: { reactions: 1, skullCount: 1 } },
+      );
+      if (!post) return res.status(404).json({ error: "not found" });
+      res.json({
+        reactions: normalizeReactions(post.reactions, post.skullCount),
+      });
+    } catch (err) {
+      console.error("React error:", err.message);
+      res.status(500).json({ error: "server error" });
     }
-    const post = await Post.findOneAndUpdate(
-      { postId: req.params.id },
-      { $inc: { [`reactions.${type}`]: 1 } },
-      { new: true, projection: { reactions: 1, skullCount: 1 } },
-    );
-    if (!post) return res.status(404).json({ error: "not found" });
-    res.json({ reactions: normalizeReactions(post.reactions, post.skullCount) });
-  } catch (err) {
-    console.error("React error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
+  },
+);
 
 // Create post (auth required)
 app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
   try {
     const { title, category, content, media } = req.body;
-    if (!title || typeof title !== "string" || title.length > 200 || !title.trim()) {
+    if (
+      !title ||
+      typeof title !== "string" ||
+      title.length > 200 ||
+      !title.trim()
+    ) {
       return res.status(400).json({ error: "title required (max 200 chars)" });
     }
     if (!content || typeof content !== "string") {
       return res.status(400).json({ error: "content required" });
     }
     if (content.length > CONTENT_MAX) {
-      return res.status(400).json({ error: `content exceeds ${CONTENT_MAX} character limit` });
+      return res
+        .status(400)
+        .json({ error: `content exceeds ${CONTENT_MAX} character limit` });
     }
     if (category && !CATEGORIES.includes(category)) {
       return res.status(400).json({ error: "invalid category" });
     }
+    let storedMedia = [];
     if (media !== undefined) {
       const mv = validateMedia(media);
       if (!mv.valid) return res.status(400).json({ error: mv.error });
+      try {
+        storedMedia = await persistMedia(media);
+      } catch (e) {
+        return res.status(400).json({ error: e.message });
+      }
     }
     const ts = Date.now();
     const rand = Math.random().toString(36).slice(2, 8);
@@ -393,11 +602,11 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       title: title.trim(),
       category: category || "note",
       content,
-      media: Array.isArray(media) ? media : [],
+      media: storedMedia,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    res.status(201).json({ post });
+    res.status(201).json({ post: serializePostForDetail(post) });
   } catch (err) {
     console.error("Create post error:", err.message);
     res.status(500).json({ error: "server error" });
@@ -405,60 +614,100 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
 });
 
 // Update post (auth required)
-app.put("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (req, res) => {
-  try {
-    const { title, category, content, media } = req.body;
-    const update = { updatedAt: new Date() };
-    if (title !== undefined) {
-      if (typeof title !== "string" || title.length > 200 || !title.trim()) {
-        return res.status(400).json({ error: "title required (max 200 chars)" });
+app.put(
+  "/api/posts/:id",
+  requireAuth,
+  validatePostId,
+  writeLimiter,
+  async (req, res) => {
+    try {
+      const { title, category, content, media } = req.body;
+      const update = { updatedAt: new Date() };
+      if (title !== undefined) {
+        if (typeof title !== "string" || title.length > 200 || !title.trim()) {
+          return res
+            .status(400)
+            .json({ error: "title required (max 200 chars)" });
+        }
+        update.title = title.trim();
       }
-      update.title = title.trim();
-    }
-    if (category !== undefined) {
-      if (!CATEGORIES.includes(category)) {
-        return res.status(400).json({ error: "invalid category" });
+      if (category !== undefined) {
+        if (!CATEGORIES.includes(category)) {
+          return res.status(400).json({ error: "invalid category" });
+        }
+        update.category = category;
       }
-      update.category = category;
-    }
-    if (content !== undefined) {
-      if (typeof content !== "string") {
-        return res.status(400).json({ error: "content must be a string" });
+      if (content !== undefined) {
+        if (typeof content !== "string") {
+          return res.status(400).json({ error: "content must be a string" });
+        }
+        if (content.length > CONTENT_MAX) {
+          return res
+            .status(400)
+            .json({ error: `content exceeds ${CONTENT_MAX} character limit` });
+        }
+        update.content = content;
       }
-      if (content.length > CONTENT_MAX) {
-        return res.status(400).json({ error: `content exceeds ${CONTENT_MAX} character limit` });
+      let removedFileIds = [];
+      if (media !== undefined) {
+        const mv = validateMedia(media);
+        if (!mv.valid) return res.status(400).json({ error: mv.error });
+        const current = await Post.findOne(
+          { postId: req.params.id },
+          "media",
+        ).lean();
+        if (!current) return res.status(404).json({ error: "not found" });
+        // Files on the post that the incoming array no longer references are orphans.
+        const keptIds = new Set(
+          media.filter((m) => m.fileId).map((m) => String(m.fileId)),
+        );
+        removedFileIds = (current.media || [])
+          .map((m) => m.fileId)
+          .filter((fid) => fid && !keptIds.has(String(fid)));
+        try {
+          update.media = await persistMedia(media);
+        } catch (e) {
+          return res.status(400).json({ error: e.message });
+        }
       }
-      update.content = content;
+      const post = await Post.findOneAndUpdate(
+        { postId: req.params.id },
+        update,
+        { new: true },
+      );
+      if (!post) return res.status(404).json({ error: "not found" });
+      if (removedFileIds.length) await deleteMediaFiles(removedFileIds);
+      res.json({ post: serializePostForDetail(post) });
+    } catch (err) {
+      console.error("Update post error:", err.message);
+      res.status(500).json({ error: "server error" });
     }
-    if (media !== undefined) {
-      const mv = validateMedia(media);
-      if (!mv.valid) return res.status(400).json({ error: mv.error });
-      update.media = media;
-    }
-    const post = await Post.findOneAndUpdate(
-      { postId: req.params.id },
-      update,
-      { new: true },
-    );
-    if (!post) return res.status(404).json({ error: "not found" });
-    res.json({ post });
-  } catch (err) {
-    console.error("Update post error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
+  },
+);
 
 // Delete post (auth required)
-app.delete("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (req, res) => {
-  try {
-    const result = await Post.deleteOne({ postId: req.params.id });
-    if (result.deletedCount === 0) return res.status(404).json({ error: "not found" });
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("Delete post error:", err.message);
-    res.status(500).json({ error: "server error" });
-  }
-});
+app.delete(
+  "/api/posts/:id",
+  requireAuth,
+  validatePostId,
+  writeLimiter,
+  async (req, res) => {
+    try {
+      const post = await Post.findOne(
+        { postId: req.params.id },
+        "media",
+      ).lean();
+      if (!post) return res.status(404).json({ error: "not found" });
+      await Post.deleteOne({ postId: req.params.id });
+      const fileIds = (post.media || []).map((m) => m.fileId).filter(Boolean);
+      if (fileIds.length) await deleteMediaFiles(fileIds);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("Delete post error:", err.message);
+      res.status(500).json({ error: "server error" });
+    }
+  },
+);
 
 // Auth check endpoint (for admin UI)
 app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
@@ -476,7 +725,10 @@ app.get(["/feed.xml", "/rss", "/feed"], async (req, res) => {
     const items = posts
       .map((p) => {
         const link = `${base}/#/post/${p.postId}`;
-        const desc = (p.content || "").replace(/\s+/g, " ").trim().slice(0, 500);
+        const desc = (p.content || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 500);
         return `    <item>
       <title>${xmlEsc(p.title)}</title>
       <link>${xmlEsc(link)}</link>

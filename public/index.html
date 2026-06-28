@@ -755,12 +755,12 @@
       return blocks.join("");
     }
 
-    function mediaTypeHtml(type, data, context) {
+    function mediaTypeHtml(type, src, context) {
       if (!type) return "";
       const full = context === "full";
-      if (type.startsWith("image/")) return `<img src="${escHtml(data)}" alt=""${context === "thumb" ? ' class="post-thumb" loading="lazy"' : ""} />`;
-      if (type.startsWith("audio/")) return full ? `<audio controls src="${escHtml(data)}"></audio>` : `<div class="media-type-icon">♪</div>`;
-      if (type.startsWith("video/")) return full ? `<video controls src="${escHtml(data)}"></video>` : `<div class="media-type-icon">▶</div>`;
+      if (type.startsWith("image/")) return `<img src="${escHtml(src)}" alt=""${context === "thumb" ? ' class="post-thumb" loading="lazy"' : ""} />`;
+      if (type.startsWith("audio/")) return full ? `<audio controls src="${escHtml(src)}"></audio>` : `<div class="media-type-icon">♪</div>`;
+      if (type.startsWith("video/")) return full ? `<video controls preload="metadata" src="${escHtml(src)}"></video>` : `<div class="media-type-icon">▶</div>`;
       return "";
     }
 
@@ -878,7 +878,7 @@
       }
       const cards = posts.map(p => {
         const excerpt = stripMarkdown(p.content || "").slice(0, 180).replace(/\n/g, " ");
-        const thumb = p.mediaThumbnail ? mediaTypeHtml(p.mediaThumbnail.type, null, "thumb") : "";
+        const thumb = p.mediaThumbnail ? mediaTypeHtml(p.mediaThumbnail.type, p.mediaThumbnail.url, "thumb") : "";
         return `<a class="post-card" href="#/post/${escHtml(p.postId)}">
           <div class="post-meta">
             <span class="cat-badge">${escHtml(p.category)}</span>
@@ -905,7 +905,7 @@
         const p = data.post;
         let mediaHtml = "";
         if (p.media && p.media.length) {
-          mediaHtml = `<div class="post-media">${p.media.map(m => mediaTypeHtml(m.type, m.data, "full")).join("")}</div>`;
+          mediaHtml = `<div class="post-media">${p.media.map(m => mediaTypeHtml(m.type, m.url, "full")).join("")}</div>`;
         }
         const reactionsHtml = REACTIONS.map(r => {
           const reacted = localStorage.getItem(`exxk_react_${p.postId}_${r.key}`) === "1";
@@ -1040,7 +1040,7 @@
       const el = document.getElementById("media-preview");
       if (!state.pendingMedia.length) { el.innerHTML = ""; return; }
       el.innerHTML = state.pendingMedia.map((m, i) =>
-        `<div class="media-preview-item">${mediaTypeHtml(m.type, m.data, "preview")}<button class="media-remove" data-index="${i}">✕</button></div>`
+        `<div class="media-preview-item">${mediaTypeHtml(m.type, m.data || m.url, "preview")}<button class="media-remove" data-index="${i}">✕</button></div>`
       ).join("");
     }
 
