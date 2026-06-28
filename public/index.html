@@ -264,6 +264,21 @@
         padding: 0.12em 0.4em;
         border-radius: 4px;
       }
+      .post-full-content pre {
+        background: var(--accent-soft);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.9em 1em;
+        overflow-x: auto;
+      }
+      .post-full-content pre code {
+        background: none;
+        padding: 0;
+        border-radius: 0;
+        font-size: 0.85em;
+        line-height: 1.5;
+        white-space: pre;
+      }
       .post-media { margin-top: 32px; display: flex; flex-direction: column; gap: 16px; }
       .post-media img { max-width: 100%; border-radius: 8px; }
       .post-media audio, .post-media video { max-width: 100%; border-radius: 8px; }
@@ -721,11 +736,24 @@
       const isOrdered = l => /^\s*\d+\.\s+/.test(l);
       const isQuote = l => /^\s{0,3}&gt;\s?/.test(l); // '>' is already escaped at this point
       const isHeading = l => /^\s{0,3}#{1,6}\s+/.test(l);
+      const isFence = l => /^\s{0,3}```/.test(l);
       const blocks = [];
       let i = 0;
       while (i < lines.length) {
         const line = lines[i];
         if (!line.trim()) { i++; continue; }
+        // Fenced code block: capture lines verbatim until the closing fence. Content
+        // is already escaped and gets NO inline transforms, so code stays literal.
+        const fence = line.match(/^\s{0,3}```([\w-]*)\s*$/);
+        if (fence) {
+          const buf = [];
+          i++; // skip opening fence
+          while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i])) { buf.push(lines[i]); i++; }
+          if (i < lines.length) i++; // skip closing fence
+          const cls = fence[1] ? ` class="language-${fence[1]}"` : "";
+          blocks.push(`<pre><code${cls}>${buf.join("\n")}</code></pre>`);
+          continue;
+        }
         const h = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
         if (h) { blocks.push(`<h${h[1].length}>${mdInline(h[2].trim())}</h${h[1].length}>`); i++; continue; }
         if (isQuote(line)) {
@@ -747,7 +775,7 @@
           continue;
         }
         const buf = [];
-        while (i < lines.length && lines[i].trim() && !isHeading(lines[i]) && !isQuote(lines[i]) && !isList(lines[i]) && !isOrdered(lines[i])) {
+        while (i < lines.length && lines[i].trim() && !isHeading(lines[i]) && !isQuote(lines[i]) && !isList(lines[i]) && !isOrdered(lines[i]) && !isFence(lines[i])) {
           buf.push(lines[i]); i++;
         }
         blocks.push(`<p>${mdInline(buf.join("<br>"))}</p>`);
