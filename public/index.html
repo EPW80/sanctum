@@ -184,6 +184,33 @@
         -webkit-box-orient: vertical;
         overflow: hidden;
       }
+      .card-tags, .post-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+      .card-tags { margin-top: 10px; }
+      .post-tags { margin-top: 28px; }
+      .tag-chip {
+        font-size: 0.75rem;
+        color: var(--ink-dim);
+        background: var(--accent-soft);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0.15em 0.7em;
+        text-decoration: none;
+        transition: color 0.2s ease, border-color 0.2s ease;
+      }
+      a.tag-chip:hover { color: var(--ink); border-color: var(--ink-dim); }
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.85rem;
+        color: var(--ink-dim);
+        padding-bottom: 14px;
+        margin-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+      }
+      .filter-bar strong { color: var(--ink); font-weight: 600; }
+      .filter-clear { color: var(--ink-dim); text-decoration: none; }
+      .filter-clear:hover { color: var(--ink); }
       .post-thumb {
         margin-top: 12px;
         border-radius: 8px;
@@ -649,6 +676,10 @@
               <select id="compose-category"></select>
             </div>
             <div class="form-group">
+              <label for="compose-tags">tags</label>
+              <input type="text" id="compose-tags" placeholder="comma, separated, tags" autocomplete="off" />
+            </div>
+            <div class="form-group">
               <label for="compose-status">visibility</label>
               <select id="compose-status">
                 <option value="now">publish now</option>
@@ -693,7 +724,7 @@
 
     <script>
     // === State ===
-    const state = { category: null, q: "", posts: [], hasMore: false, nextCursor: null, loadingMore: false, editingId: null, pendingMedia: [] };
+    const state = { category: null, q: "", tag: null, posts: [], hasMore: false, nextCursor: null, loadingMore: false, editingId: null, pendingMedia: [] };
     let adminToken = sessionStorage.getItem("exxk_admin_token") || null;
 
     // === Session Timeout (30 min inactivity) ===
@@ -880,11 +911,13 @@
       return {
         q: sp.get("q") || "",
         category: category && CATEGORIES.includes(category) ? category : null,
+        tag: sp.get("tag") || null,
       };
     }
-    function boardHash(q, category) {
+    function boardHash(q, category, tag) {
       const sp = new URLSearchParams();
       if (category) sp.set("category", category);
+      if (tag) sp.set("tag", tag);
       if (q) sp.set("q", q);
       const s = sp.toString();
       return s ? `#/?${s}` : "#/";
@@ -908,9 +941,10 @@
         }
       } else {
         document.getElementById("board-view").classList.remove("hidden");
-        const { q, category } = parseBoardParams(hash);
+        const { q, category, tag } = parseBoardParams(hash);
         state.category = category;
         state.q = q;
+        state.tag = tag;
         const input = document.getElementById("search-input");
         if (input.value !== q) input.value = q; // don't disrupt the caret while typing
         loadBoard();
@@ -930,7 +964,8 @@
       nav.innerHTML = pills.join("");
     }
 
-    function filterCat(cat) { location.hash = boardHash(state.q, cat); }
+    function filterCat(cat) { location.hash = boardHash(state.q, cat, state.tag); }
+    function filterTag(tag) { location.hash = boardHash(state.q, state.category, tag); }
 
     // Reset to the first page (category/search change, initial load).
     async function loadBoard() { return fetchPosts(false); }
@@ -944,6 +979,7 @@
       try {
         const params = new URLSearchParams();
         if (state.category) params.set("category", state.category);
+        if (state.tag) params.set("tag", state.tag);
         if (state.q) params.set("q", state.q);
         if (append && state.nextCursor) params.set("before", state.nextCursor);
         const qs = params.toString() ? `?${params}` : "";
@@ -966,13 +1002,19 @@
     function renderPostList() {
       const el = document.getElementById("post-list");
       const posts = state.posts;
+      const filterBar = state.tag
+        ? `<div class="filter-bar">tagged <strong>#${escHtml(state.tag)}</strong> <a class="filter-clear" href="${boardHash(state.q, state.category, null)}">✕ clear</a></div>`
+        : "";
       if (!posts.length) {
-        el.innerHTML = `<div class="empty-msg">${state.q ? "no matches" : "nothing here yet"}</div>`;
+        el.innerHTML = filterBar + `<div class="empty-msg">${state.q || state.tag ? "no matches" : "nothing here yet"}</div>`;
         return;
       }
       const cards = posts.map(p => {
         const excerpt = stripMarkdown(p.content || "").slice(0, 180).replace(/\n/g, " ");
         const thumb = p.mediaThumbnail ? mediaTypeHtml(p.mediaThumbnail.type, p.mediaThumbnail.url, "thumb") : "";
+        const tagsHtml = (p.tags && p.tags.length)
+          ? `<div class="card-tags">${p.tags.slice(0, 4).map(t => `<span class="tag-chip">#${escHtml(t)}</span>`).join("")}</div>`
+          : "";
         return `<a class="post-card" href="#/post/${escHtml(p.postId)}">
           <div class="post-meta">
             <span class="cat-badge">${escHtml(p.category)}</span>
@@ -980,13 +1022,14 @@
           </div>
           <div class="post-title">${escHtml(p.title)}</div>
           <div class="post-excerpt">${escHtml(excerpt)}</div>
+          ${tagsHtml}
           ${thumb}
         </a>`;
       }).join("");
       const more = state.hasMore
         ? `<button id="load-more" class="btn load-more-btn" type="button">${state.loadingMore ? "loading…" : "load more"}</button>`
         : "";
-      el.innerHTML = cards + more;
+      el.innerHTML = filterBar + cards + more;
       const lm = document.getElementById("load-more");
       if (lm) lm.addEventListener("click", () => fetchPosts(true));
     }
@@ -1017,6 +1060,9 @@
           : pubState === "scheduled"
           ? `<div class="preview-banner">scheduled for ${escHtml(formatDateTime(p.publishAt))} — not yet public</div>`
           : "";
+        const tagsHtml = (p.tags && p.tags.length)
+          ? `<div class="post-tags">${p.tags.map(t => `<a class="tag-chip" href="#/?tag=${encodeURIComponent(t)}">#${escHtml(t)}</a>`).join("")}</div>`
+          : "";
         el.innerHTML = `
           ${banner}
           <div class="post-full-meta">
@@ -1029,6 +1075,7 @@
           <h1 class="post-full-title">${escHtml(p.title)}</h1>
           <div class="post-full-content">${renderMarkdown(p.content)}</div>
           ${mediaHtml}
+          ${tagsHtml}
           <div class="react-row">${reactionsHtml}</div>
         `;
         el.querySelector(".react-row").addEventListener("click", (ev) => {
@@ -1122,6 +1169,7 @@
       document.getElementById("compose-title").textContent = post ? "edit post" : "new post";
       document.getElementById("compose-post-title").value = post ? post.title : "";
       document.getElementById("compose-category").value = post ? post.category : "note";
+      document.getElementById("compose-tags").value = post && post.tags ? post.tags.join(", ") : "";
       document.getElementById("compose-content").value = post ? post.content : "";
       const statusSel = document.getElementById("compose-status");
       const pubAtInput = document.getElementById("compose-publish-at");
@@ -1196,7 +1244,9 @@
         publishAt = d.toISOString();
       }
 
-      const body = { title, category, content, status, publishAt, media: state.pendingMedia.slice(0, 10) };
+      const tags = document.getElementById("compose-tags").value.split(",").map(t => t.trim()).filter(Boolean);
+
+      const body = { title, category, content, status, publishAt, tags, media: state.pendingMedia.slice(0, 10) };
 
       try {
         if (state.editingId) {
@@ -1305,7 +1355,7 @@
     document.getElementById("search-input").addEventListener("input", (e) => {
       const val = e.target.value;
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => { location.hash = boardHash(val.trim(), state.category); }, 250);
+      searchTimer = setTimeout(() => { location.hash = boardHash(val.trim(), state.category, state.tag); }, 250);
     });
     document.getElementById("btn-post-back").addEventListener("click", () => { location.hash = "#/"; });
     document.getElementById("btn-admin-logout").addEventListener("click", adminLogout);

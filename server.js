@@ -14,6 +14,9 @@ const app = express();
 // there is no proxy, so trust nothing.
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 const PORT = process.env.PORT || 3000;
+// Rate-limit ceilings are effectively disabled under the test runner, which fires
+// many writes against one server instance. Production values are unchanged.
+const rateMax = (n) => (process.env.NODE_ENV === "test" ? 100000 : n);
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
 const INDEX_HTML = fs.readFileSync(
@@ -75,7 +78,7 @@ app.get("/index.html", serveIndex);
 // Rate limiting
 const readLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: rateMax(200),
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
@@ -140,7 +143,7 @@ app.use("/api/", readLimiter);
 
 const writeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 30,
+  max: rateMax(30),
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
@@ -149,7 +152,7 @@ const writeLimiter = rateLimit({
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: rateMax(5),
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
@@ -158,7 +161,7 @@ const authLimiter = rateLimit({
 
 const reactionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: rateMax(60),
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
@@ -244,6 +247,31 @@ function validateMedia(mediaArray) {
       return { valid: false, error: `media[${i}]: data exceeds 12MB` };
   }
   return { valid: true };
+}
+
+// === Tag Validation ===
+const TAG_MAX_LEN = 30;
+const TAGS_MAX = 10;
+// Canonical form of a tag: trimmed, lowercased, internal whitespace collapsed.
+// Used both when storing tags and when matching the ?tag= filter, so they agree.
+function normalizeTag(s) {
+  return String(s).trim().toLowerCase().replace(/\s+/g, " ");
+}
+// Normalize, drop empties, and dedupe an incoming tags array. Returns
+// { valid:false, error } or { valid:true, tags }.
+function validateTags(raw) {
+  if (!Array.isArray(raw)) return { valid: false, error: "tags must be an array" };
+  const seen = new Set();
+  for (const t of raw) {
+    if (typeof t !== "string") return { valid: false, error: "tags must be strings" };
+    const norm = normalizeTag(t);
+    if (!norm) continue;
+    if (norm.length > TAG_MAX_LEN)
+      return { valid: false, error: `tag exceeds ${TAG_MAX_LEN} characters` };
+    seen.add(norm);
+  }
+  if (seen.size > TAGS_MAX) return { valid: false, error: `tags limited to ${TAGS_MAX}` };
+  return { valid: true, tags: [...seen] };
 }
 
 // === Post Serialization ===
@@ -471,6 +499,7 @@ const postSchema = new mongoose.Schema({
   ],
   status: { type: String, enum: ["draft", "published"], default: "published" },
   publishAt: { type: Date, default: null },
+  tags: { type: [String], default: [] },
   skullCount: { type: Number, default: 0, min: 0 },
   reactions: { type: Map, of: Number, default: {} },
   viewCount: { type: Number, default: 0, min: 0 },
@@ -480,6 +509,7 @@ const postSchema = new mongoose.Schema({
 postSchema.index({ createdAt: -1 });
 postSchema.index({ category: 1, createdAt: -1 });
 postSchema.index({ status: 1, publishAt: 1 });
+postSchema.index({ tags: 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
@@ -491,6 +521,9 @@ app.get("/api/posts", async (req, res) => {
     const query = {};
     if (req.query.category && CATEGORIES.includes(req.query.category)) {
       query.category = req.query.category;
+    }
+    if (typeof req.query.tag === "string" && req.query.tag.trim()) {
+      query.tags = normalizeTag(req.query.tag);
     }
     const q =
       typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
@@ -518,7 +551,7 @@ app.get("/api/posts", async (req, res) => {
     // Exclude full media base64 from the list — only the first item's id/type is
     // needed for a thumbnail. Keeps list payloads and DB reads small as posts grow.
     const projection =
-      "postId title category content media.id media.type media.fileId status publishAt skullCount reactions viewCount createdAt updatedAt";
+      "postId title category content media.id media.type media.fileId status publishAt tags skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
     if (isSearch) {
       cursor = cursor
@@ -639,6 +672,12 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
     }
     const pub = validatePublish(req.body);
     if (!pub.valid) return res.status(400).json({ error: pub.error });
+    let tags = [];
+    if (req.body.tags !== undefined) {
+      const tv = validateTags(req.body.tags);
+      if (!tv.valid) return res.status(400).json({ error: tv.error });
+      tags = tv.tags;
+    }
     let storedMedia = [];
     if (media !== undefined) {
       const mv = validateMedia(media);
@@ -660,6 +699,7 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       media: storedMedia,
       status: pub.status || "published",
       publishAt: pub.publishAt ?? null,
+      tags,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -709,6 +749,11 @@ app.put(
       if (!pub.valid) return res.status(400).json({ error: pub.error });
       if (pub.status !== undefined) update.status = pub.status;
       if (pub.publishAt !== undefined) update.publishAt = pub.publishAt;
+      if (req.body.tags !== undefined) {
+        const tv = validateTags(req.body.tags);
+        if (!tv.valid) return res.status(400).json({ error: tv.error });
+        update.tags = tv.tags;
+      }
       let removedFileIds = [];
       if (media !== undefined) {
         const mv = validateMedia(media);

@@ -297,3 +297,36 @@ test("validation: bad status/publishAt 400; draft create returns draft", async (
   assert.equal(res.status, 201);
   assert.equal((await res.json()).post.status, "draft");
 });
+
+// === Tags ===
+test("tags: normalized (lowercased, trimmed, deduped) on create", async () => {
+  const res = await createPost({ title: "tagged", content: "c", tags: [" Poetry ", "poetry", "Night Sky"] });
+  assert.equal(res.status, 201);
+  const { post } = await res.json();
+  assert.deepEqual(post.tags, ["poetry", "night sky"]);
+});
+
+test("tags: ?tag= filters the list (normalized) and appears in serialization", async () => {
+  await createPost({ title: "Zhas-tagZ", content: "c", tags: ["botany"] });
+  await createPost({ title: "ZnotagZ", content: "c" });
+  const titles = (await (await api("GET", "/api/posts?tag=BOTANY")).json()).posts.map((p) => p.title);
+  assert.ok(titles.includes("Zhas-tagZ"), "tagged post present");
+  assert.ok(!titles.includes("ZnotagZ"), "untagged post absent");
+  const data = await (await api("GET", "/api/posts?tag=botany")).json();
+  assert.deepEqual(data.posts.find((p) => p.title === "Zhas-tagZ").tags, ["botany"]);
+});
+
+test("tags: update replaces the set", async () => {
+  const { post } = await (await createPost({ title: "retag", content: "c", tags: ["old"] })).json();
+  const upd = await api("PUT", `/api/posts/${post.postId}`, { token: TOKEN, body: { tags: ["new", "fresh"] } });
+  assert.equal(upd.status, 200);
+  const { post: got } = await (await api("GET", `/api/posts/${post.postId}`, { token: TOKEN })).json();
+  assert.deepEqual(got.tags, ["new", "fresh"]);
+});
+
+test("tags: validation — too many or too long is 400", async () => {
+  const many = Array.from({ length: 11 }, (_, i) => `t${i}`);
+  assert.equal((await createPost({ title: "x", content: "y", tags: many })).status, 400);
+  assert.equal((await createPost({ title: "x", content: "y", tags: ["a".repeat(31)] })).status, 400);
+  assert.equal((await createPost({ title: "x", content: "y", tags: "notarray" })).status, 400);
+});
