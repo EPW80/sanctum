@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>exxk</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="alternate" type="application/rss+xml" title="exxk sanctum" href="/feed.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -143,6 +144,7 @@
 
       /* === Post List === */
       .post-list { display: flex; flex-direction: column; gap: 1px; }
+      .load-more-btn { align-self: center; margin-top: 24px; }
 
       .post-card {
         display: block;
@@ -645,7 +647,7 @@
 
     <script>
     // === State ===
-    const state = { category: null, q: "", posts: [], editingId: null, pendingMedia: [] };
+    const state = { category: null, q: "", posts: [], hasMore: false, nextCursor: null, loadingMore: false, editingId: null, pendingMedia: [] };
     let adminToken = sessionStorage.getItem("exxk_admin_token") || null;
 
     // === Session Timeout (30 min inactivity) ===
@@ -836,19 +838,32 @@
 
     function filterCat(cat) { state.category = cat; loadBoard(); }
 
-    async function loadBoard() {
+    // Reset to the first page (category/search change, initial load).
+    async function loadBoard() { return fetchPosts(false); }
+
+    // append=false replaces the list; append=true pulls the next page via the cursor.
+    async function fetchPosts(append) {
+      if (append && (state.loadingMore || !state.hasMore)) return;
       const errEl = document.getElementById("board-error");
       errEl.classList.add("hidden");
+      state.loadingMore = true;
       try {
         const params = new URLSearchParams();
         if (state.category) params.set("category", state.category);
         if (state.q) params.set("q", state.q);
+        if (append && state.nextCursor) params.set("before", state.nextCursor);
         const qs = params.toString() ? `?${params}` : "";
         const data = await api("GET", `/posts${qs}`);
-        state.posts = data.posts || [];
+        const fresh = data.posts || [];
+        state.posts = append ? state.posts.concat(fresh) : fresh;
+        state.hasMore = !!data.hasMore;
+        state.nextCursor = data.nextCursor || null;
       } catch (err) {
-        console.error("loadBoard:", err); state.posts = [];
+        console.error("loadBoard:", err);
+        if (!append) { state.posts = []; state.hasMore = false; state.nextCursor = null; }
         errEl.textContent = "could not load posts"; errEl.classList.remove("hidden");
+      } finally {
+        state.loadingMore = false;
       }
       renderCategoryNav();
       renderPostList();
@@ -861,7 +876,7 @@
         el.innerHTML = `<div class="empty-msg">${state.q ? "no matches" : "nothing here yet"}</div>`;
         return;
       }
-      el.innerHTML = posts.map(p => {
+      const cards = posts.map(p => {
         const excerpt = stripMarkdown(p.content || "").slice(0, 180).replace(/\n/g, " ");
         const thumb = p.mediaThumbnail ? mediaTypeHtml(p.mediaThumbnail.type, null, "thumb") : "";
         return `<a class="post-card" href="#/post/${escHtml(p.postId)}">
@@ -874,6 +889,12 @@
           ${thumb}
         </a>`;
       }).join("");
+      const more = state.hasMore
+        ? `<button id="load-more" class="btn load-more-btn" type="button">${state.loadingMore ? "loading…" : "load more"}</button>`
+        : "";
+      el.innerHTML = cards + more;
+      const lm = document.getElementById("load-more");
+      if (lm) lm.addEventListener("click", () => fetchPosts(true));
     }
 
     // === Single Post ===

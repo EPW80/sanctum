@@ -189,6 +189,21 @@ function serializePostForDetail(post) {
   };
 }
 
+// === RSS Feed Helpers ===
+function xmlEsc(s) {
+  return String(s).replace(/[<>&'"]/g, (c) =>
+    ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c],
+  );
+}
+
+// Absolute base URL for feed links. Prefer an explicit PUBLIC_URL, else derive
+// from the (proxied) request so it works on Railway and locally.
+function feedBaseUrl(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, "");
+  const proto = req.header("x-forwarded-proto") || req.protocol || "http";
+  return `${proto}://${req.header("host")}`;
+}
+
 // === MongoDB Connection ===
 let dbReady = false;
 
@@ -237,6 +252,9 @@ const REACTIONS = [
 ];
 const REACTION_KEYS = new Set(REACTIONS.map((r) => r.key));
 const CONTENT_MAX = 50_000;
+const LIST_PAGE_DEFAULT = 20;
+const LIST_PAGE_MAX = 50;
+const FEED_MAX = 30;
 
 const postSchema = new mongoose.Schema({
   postId: { type: String, required: true, unique: true, index: true },
@@ -272,7 +290,20 @@ app.get("/api/posts", async (req, res) => {
     const isSearch = q.length > 0;
     if (isSearch) query.$text = { $search: q };
 
-    let projection = "postId title category content media skullCount reactions viewCount createdAt updatedAt";
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || LIST_PAGE_DEFAULT, 1),
+      LIST_PAGE_MAX,
+    );
+    // Cursor pagination by createdAt for the default chronological feed. Search
+    // results are ranked by text score, so they page by `limit` only (no cursor).
+    if (!isSearch && req.query.before) {
+      const before = new Date(req.query.before);
+      if (!isNaN(before.getTime())) query.createdAt = { $lt: before };
+    }
+
+    // Exclude full media base64 from the list — only the first item's id/type is
+    // needed for a thumbnail. Keeps list payloads and DB reads small as posts grow.
+    const projection = "postId title category content media.id media.type skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
     if (isSearch) {
       cursor = cursor
@@ -281,8 +312,13 @@ app.get("/api/posts", async (req, res) => {
     } else {
       cursor = cursor.sort({ createdAt: -1 });
     }
-    const posts = await cursor.lean();
-    res.json({ posts: posts.map(serializePostForList) });
+    // Fetch one extra to detect whether another page exists.
+    const docs = await cursor.limit(limit + 1).lean();
+    const hasMore = docs.length > limit;
+    const posts = docs.slice(0, limit);
+    const last = posts[posts.length - 1];
+    const nextCursor = hasMore && !isSearch && last ? new Date(last.createdAt).toISOString() : null;
+    res.json({ posts: posts.map(serializePostForList), hasMore, nextCursor });
   } catch (err) {
     console.error("List posts error:", err.message);
     res.status(500).json({ error: "server error" });
@@ -427,6 +463,52 @@ app.delete("/api/posts/:id", requireAuth, validatePostId, writeLimiter, async (r
 // Auth check endpoint (for admin UI)
 app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
   res.json({ ok: true });
+});
+
+// RSS feed (public). Latest posts as plain-text excerpts linking back to each post.
+app.get(["/feed.xml", "/rss", "/feed"], async (req, res) => {
+  try {
+    const base = feedBaseUrl(req);
+    const posts = await Post.find({}, "postId title category content createdAt")
+      .sort({ createdAt: -1 })
+      .limit(FEED_MAX)
+      .lean();
+    const items = posts
+      .map((p) => {
+        const link = `${base}/#/post/${p.postId}`;
+        const desc = (p.content || "").replace(/\s+/g, " ").trim().slice(0, 500);
+        return `    <item>
+      <title>${xmlEsc(p.title)}</title>
+      <link>${xmlEsc(link)}</link>
+      <guid isPermaLink="false">${xmlEsc(p.postId)}</guid>
+      <category>${xmlEsc(p.category)}</category>
+      <pubDate>${new Date(p.createdAt).toUTCString()}</pubDate>
+      <description>${xmlEsc(desc)}</description>
+    </item>`;
+      })
+      .join("\n");
+    const lastBuild = posts.length
+      ? new Date(posts[0].createdAt).toUTCString()
+      : new Date().toUTCString();
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>exxk sanctum</title>
+    <link>${xmlEsc(base)}</link>
+    <atom:link href="${xmlEsc(base + "/feed.xml")}" rel="self" type="application/rss+xml" />
+    <description>Public content board</description>
+    <language>en</language>
+    <lastBuildDate>${lastBuild}</lastBuildDate>
+${items}
+  </channel>
+</rss>`;
+    res.set("Content-Type", "application/rss+xml; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=300");
+    res.send(xml);
+  } catch (err) {
+    console.error("Feed error:", err.message);
+    res.status(500).send("feed error");
+  }
 });
 
 // Fallback: serve index.html (via serveIndex so nonce + categories injection apply to deep links)
