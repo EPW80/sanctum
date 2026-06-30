@@ -606,24 +606,100 @@
       /* === Drizzle === */
       #drizzle-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
       #board-view, #post-view, #admin-view { position: relative; z-index: 1; }
-      #drizzle-hud {
+      #drizzle-ui {
         position: fixed; left: 20px; bottom: 18px; z-index: 2;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+      }
+      #drizzle-hud {
         display: inline-flex; align-items: center; gap: 8px;
         padding: 6px 12px; border: 1px solid var(--accent-soft); border-radius: 100px;
         background: color-mix(in srgb, var(--bg) 60%, transparent);
         backdrop-filter: blur(6px);
         color: var(--ink-dim); font-family: ui-monospace, "SF Mono", Menlo, monospace;
-        font-size: 0.72rem; letter-spacing: 0.02em; pointer-events: none;
+        font-size: 0.72rem; letter-spacing: 0.02em; cursor: pointer;
+        transition: color 0.2s ease, border-color 0.2s ease;
       }
+      #drizzle-hud:hover { color: var(--ink); border-color: var(--ink-dim); }
       #drizzle-hud .dot {
         width: 6px; height: 6px; border-radius: 50%;
         background: var(--drizzle-tint); box-shadow: 0 0 6px var(--drizzle-tint);
       }
+      #drizzle-panel {
+        display: flex; flex-direction: column; gap: 10px;
+        padding: 14px; border: 1px solid var(--accent-soft); border-radius: 12px;
+        background: color-mix(in srgb, var(--bg) 82%, transparent);
+        backdrop-filter: blur(8px);
+        font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.72rem;
+        color: var(--ink-dim); width: 232px;
+      }
+      .dz-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .dz-key { letter-spacing: 0.04em; text-transform: lowercase; }
+      .dz-seg { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+      .dz-seg button {
+        padding: 3px 8px; border: 1px solid var(--accent-soft); border-radius: 100px;
+        background: transparent; color: var(--ink-dim); font: inherit; cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .dz-seg button:hover { color: var(--ink); border-color: var(--ink-dim); }
+      .dz-seg button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+      .dz-row input[type="range"] { width: 120px; accent-color: var(--drizzle-tint); cursor: pointer; }
+      .dz-swatches { display: flex; gap: 6px; }
+      .dz-swatches button {
+        width: 18px; height: 18px; border-radius: 50%; padding: 0; cursor: pointer;
+        background: var(--sw); border: 1px solid var(--accent-soft); transition: transform 0.15s ease;
+      }
+      .dz-swatches button:hover { transform: scale(1.15); }
+      .dz-swatches button.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ink); }
+      .dz-toggle {
+        position: relative; width: 34px; height: 18px; border-radius: 100px; padding: 0;
+        border: 1px solid var(--accent-soft); background: transparent; cursor: pointer;
+        transition: background 0.2s ease, border-color 0.2s ease;
+      }
+      .dz-toggle::after {
+        content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+        border-radius: 50%; background: var(--ink-dim); transition: transform 0.2s ease, background 0.2s ease;
+      }
+      .dz-toggle.active { background: var(--drizzle-tint); border-color: var(--drizzle-tint); }
+      .dz-toggle.active::after { transform: translateX(16px); background: var(--bg); }
     </style>
   </head>
   <body>
     <canvas id="drizzle-canvas"></canvas>
-    <div id="drizzle-hud"><span class="dot"></span><span class="label"></span></div>
+    <div id="drizzle-ui">
+      <div id="drizzle-panel" class="hidden" role="group" aria-label="Drizzle controls">
+        <div class="dz-row">
+          <span class="dz-key">mood</span>
+          <div class="dz-seg" data-dz="mood">
+            <button type="button" data-val="drizzle">drizzle</button>
+            <button type="button" data-val="rain">rain</button>
+            <button type="button" data-val="downpour">downpour</button>
+            <button type="button" data-val="storm">storm</button>
+          </div>
+        </div>
+        <div class="dz-row">
+          <span class="dz-key">density</span>
+          <input type="range" data-dz="density" min="0.3" max="2" step="0.1" aria-label="Drizzle density">
+        </div>
+        <div class="dz-row">
+          <span class="dz-key">tint</span>
+          <div class="dz-swatches" data-dz="tint">
+            <button type="button" data-val="#9fb4c7" style="--sw:#9fb4c7" title="blue-grey" aria-label="blue-grey"></button>
+            <button type="button" data-val="#e5e5e3" style="--sw:#e5e5e3" title="ink" aria-label="ink"></button>
+            <button type="button" data-val="#cfe8f3" style="--sw:#cfe8f3" title="pale blue" aria-label="pale blue"></button>
+            <button type="button" data-val="#b9a98f" style="--sw:#b9a98f" title="sand" aria-label="sand"></button>
+          </div>
+        </div>
+        <div class="dz-row">
+          <span class="dz-key">splash</span>
+          <button type="button" class="dz-toggle" data-dz="splash" role="switch"></button>
+        </div>
+        <div class="dz-row">
+          <span class="dz-key">mist</span>
+          <button type="button" class="dz-toggle" data-dz="mist" role="switch"></button>
+        </div>
+      </div>
+      <button type="button" id="drizzle-hud" aria-expanded="false" aria-label="Drizzle controls"><span class="dot"></span><span class="label"></span></button>
+    </div>
 
     <!-- Board View -->
     <div id="board-view">
@@ -1318,11 +1394,13 @@
     const drizzle = (function () {
       const canvas = document.getElementById("drizzle-canvas");
       const ctx = canvas.getContext("2d");
+      const ui = document.getElementById("drizzle-ui");
+      const panel = document.getElementById("drizzle-panel");
       const hud = document.getElementById("drizzle-hud");
       const hudDot = hud.querySelector(".dot");
       const hudLabel = hud.querySelector(".label");
 
-      let settings = { mood: "drizzle", density: 1, splash: true, mist: true };
+      let settings = { mood: "drizzle", density: 1, tint: "#9fb4c7", splash: true, mist: true };
       try {
         const saved = JSON.parse(localStorage.getItem("exxk_drizzle") || "null");
         if (saved && typeof saved === "object") Object.assign(settings, saved);
@@ -1358,6 +1436,7 @@
       let drops = [];
       let ripples = [];
       let flash = 0;
+      let gust = 0;
       let t = 0;
       let raf = null;
       let hudFrame = 0;
@@ -1400,9 +1479,10 @@
           drops.length = target;
         }
 
-        // wind: steady base + slow oscillation (no pointer gust)
+        // wind: steady base + slow oscillation + decaying click/storm gust
+        gust *= 0.94;
         const stormSway = cfg.gust * Math.sin(t * 0.012) * 6;
-        const wind = cfg.wind * cfg.speed[1] + stormSway;
+        const wind = cfg.wind * cfg.speed[1] + stormSway + gust;
 
         // background trail-fade
         ctx.globalCompositeOperation = "source-over";
@@ -1487,27 +1567,83 @@
         raf = requestAnimationFrame(frame);
       }
 
+      function applyTint(hex) {
+        if (/^#?[0-9a-f]{6}$/i.test((hex || "").trim())) {
+          document.documentElement.style.setProperty("--drizzle-tint", hex);
+        }
+        readColors();
+      }
+
+      // Reflect current settings into the controls panel
+      function syncPanel() {
+        panel.querySelectorAll(".dz-seg[data-dz='mood'] button").forEach((b) => {
+          b.classList.toggle("active", b.dataset.val === settings.mood);
+        });
+        const range = panel.querySelector("input[data-dz='density']");
+        if (range) range.value = settings.density;
+        panel.querySelectorAll(".dz-swatches[data-dz='tint'] button").forEach((b) => {
+          b.classList.toggle("active", b.dataset.val.toLowerCase() === (settings.tint || "").toLowerCase());
+        });
+        panel.querySelector(".dz-toggle[data-dz='splash']").classList.toggle("active", settings.splash !== false);
+        panel.querySelector(".dz-toggle[data-dz='mist']").classList.toggle("active", settings.mist !== false);
+      }
+
+      function persist() {
+        try { localStorage.setItem("exxk_drizzle", JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+      }
+
       function start() {
         canvas.style.display = "";
-        hud.style.display = "";
+        ui.style.display = "";
         readColors();
         if (!raf) raf = requestAnimationFrame(frame);
       }
       function stop() {
         canvas.style.display = "none";
-        hud.style.display = "none";
+        ui.style.display = "none";
+        panel.classList.add("hidden");
+        hud.setAttribute("aria-expanded", "false");
         if (raf) { cancelAnimationFrame(raf); raf = null; }
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
       function setTheme(theme) { theme === "dark" ? start() : stop(); }
       function set(partial) {
-        if (partial && typeof partial === "object") {
-          Object.assign(settings, partial);
-          try { localStorage.setItem("exxk_drizzle", JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
-        }
+        if (!partial || typeof partial !== "object") return;
+        Object.assign(settings, partial);
+        if ("tint" in partial) applyTint(settings.tint);
+        persist();
+        syncPanel();
       }
 
+      // --- Controls panel + click interaction ---
+      hud.addEventListener("click", () => {
+        const open = panel.classList.toggle("hidden") === false;
+        hud.setAttribute("aria-expanded", String(open));
+      });
+      panel.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-val], .dz-toggle");
+        if (!btn) return;
+        const group = btn.closest("[data-dz]");
+        const key = group && group.dataset.dz;
+        if (key === "mood") set({ mood: btn.dataset.val });
+        else if (key === "tint") set({ tint: btn.dataset.val });
+        else if (btn.dataset.dz === "splash") set({ splash: !(settings.splash !== false) });
+        else if (btn.dataset.dz === "mist") set({ mist: !(settings.mist !== false) });
+      });
+      panel.querySelector("input[data-dz='density']").addEventListener("input", (e) => {
+        set({ density: parseFloat(e.target.value) });
+      });
+
+      // Click anywhere on the page adds a wind gust + a ground ripple.
+      window.addEventListener("pointerdown", (e) => {
+        if (!raf) return; // only while active (dark theme, tab visible)
+        gust += (Math.random() < 0.5 ? -1 : 1) * 2.2;
+        if (ripples.length < 90) ripples.push({ x: e.clientX, y: H - 4, r: 0, max: rnd(26, 46), a: 0.5 });
+      }, { passive: true });
+
       window.addEventListener("resize", resize);
+      applyTint(settings.tint);
+      syncPanel();
       resize();
       setTheme(document.documentElement.getAttribute("data-theme") || "dark");
 
