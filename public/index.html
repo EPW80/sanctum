@@ -37,6 +37,8 @@
         --accent-soft: #2a2a2a;
         --border: #2a2a2a;
         --surface-hover: #242424;
+        --drizzle-tint: #9fb4c7;
+        --drizzle-bg: var(--bg);
         --shadow: rgba(0, 0, 0, 0.3);
         --overlay: rgba(17, 17, 17, 0.85);
         --error: #e74c3c;
@@ -604,10 +606,24 @@
       /* === Drizzle === */
       #drizzle-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
       #board-view, #post-view, #admin-view { position: relative; z-index: 1; }
+      #drizzle-hud {
+        position: fixed; left: 20px; bottom: 18px; z-index: 2;
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 6px 12px; border: 1px solid var(--accent-soft); border-radius: 100px;
+        background: color-mix(in srgb, var(--bg) 60%, transparent);
+        backdrop-filter: blur(6px);
+        color: var(--ink-dim); font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 0.72rem; letter-spacing: 0.02em; pointer-events: none;
+      }
+      #drizzle-hud .dot {
+        width: 6px; height: 6px; border-radius: 50%;
+        background: var(--drizzle-tint); box-shadow: 0 0 6px var(--drizzle-tint);
+      }
     </style>
   </head>
   <body>
     <canvas id="drizzle-canvas"></canvas>
+    <div id="drizzle-hud"><span class="dot"></span><span class="label"></span></div>
 
     <!-- Board View -->
     <div id="board-view">
@@ -1296,46 +1312,206 @@
     }
 
     // === Drizzle ===
+    // Ambient rain canvas. Mood/density/tint/splash/mist are driven by `settings`
+    // (overridable via localStorage "exxk_drizzle" or the public set() API);
+    // colors come from CSS vars (--drizzle-tint / --drizzle-bg) per convention.
     const drizzle = (function () {
       const canvas = document.getElementById("drizzle-canvas");
       const ctx = canvas.getContext("2d");
-      const COUNT = 300;
-      let drops = [];
-      let raf = null;
+      const hud = document.getElementById("drizzle-hud");
+      const hudDot = hud.querySelector(".dot");
+      const hudLabel = hud.querySelector(".label");
 
-      class Raindrop {
-        reset() {
-          Object.assign(this, { x: Math.random()*canvas.width, y: Math.random()*canvas.height-canvas.height, speed: 1+Math.random()*2, length: 5+Math.random()*15, opacity: 0.2+Math.random()*0.5 });
+      let settings = { mood: "drizzle", density: 1, splash: true, mist: true };
+      try {
+        const saved = JSON.parse(localStorage.getItem("exxk_drizzle") || "null");
+        if (saved && typeof saved === "object") Object.assign(settings, saved);
+      } catch (e) { /* ignore malformed override */ }
+
+      function hexToRgb(h) {
+        const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec((h || "").trim());
+        return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : { r: 159, g: 180, b: 199 };
+      }
+
+      // Per-mood profile. speed/len are [min,max] ranges in CSS px.
+      function moodCfg(mood) {
+        switch (mood) {
+          case "rain":     return { count: 340, speed: [4, 7],     len: [14, 28], wind: 0.14, trail: 0.20, w: 1.1, gust: 0.04, lightning: 0 };
+          case "downpour": return { count: 620, speed: [7, 12],    len: [20, 42], wind: 0.20, trail: 0.30, w: 1.3, gust: 0.07, lightning: 0 };
+          case "storm":    return { count: 900, speed: [9, 16],    len: [26, 58], wind: 0.40, trail: 0.36, w: 1.5, gust: 0.34, lightning: 1 };
+          case "drizzle":
+          default:         return { count: 190, speed: [1.6, 3.4], len: [8, 18],  wind: 0.07, trail: 0.13, w: 1.0, gust: 0.02, lightning: 0 };
         }
-        update() { this.y += this.speed; if (this.y > canvas.height) this.reset(); }
-        draw() {
-          ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x, this.y+this.length);
-          ctx.strokeStyle = `rgba(173,216,230,${this.opacity})`; ctx.lineWidth = 1; ctx.stroke();
-        }
+      }
+
+      let tintRgb = { r: 159, g: 180, b: 199 };
+      let bgRgb = { r: 17, g: 17, b: 17 };
+      function readColors() {
+        const cs = getComputedStyle(document.documentElement);
+        tintRgb = hexToRgb(cs.getPropertyValue("--drizzle-tint"));
+        let bg = cs.getPropertyValue("--drizzle-bg").trim();
+        if (!/^#?[0-9a-f]{6}$/i.test(bg)) bg = cs.getPropertyValue("--bg").trim();
+        bgRgb = hexToRgb(bg);
+      }
+
+      let W = 0, H = 0, dpr = 1;
+      let drops = [];
+      let ripples = [];
+      let flash = 0;
+      let t = 0;
+      let raf = null;
+      let hudFrame = 0;
+      const rnd = (a, b) => a + Math.random() * (b - a);
+
+      function makeDrop(fromTop) {
+        const layer = Math.pow(Math.random(), 1.4); // 0 far … 1 near, biased far
+        return {
+          x: Math.random() * W,
+          y: fromTop ? -rnd(0, H * 0.4) : Math.random() * H,
+          layer,
+          seed: Math.random(),
+        };
       }
 
       function resize() {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-        drops.forEach(d => d.reset());
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth; H = window.innerHeight;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        readColors();
       }
 
-      function animate() {
+      function frame() {
+        const mood = settings.mood || "drizzle";
+        const density = typeof settings.density === "number" ? settings.density : 1;
+        const splashOn = settings.splash !== false;
+        const mistOn = settings.mist !== false;
+        const cfg = moodCfg(mood);
+        const target = Math.round(cfg.count * density);
+
+        t += 1;
+
+        // grow / shrink the field toward the target count
+        if (drops.length < target) {
+          const add = Math.min(24, target - drops.length);
+          for (let i = 0; i < add; i++) drops.push(makeDrop(true));
+        } else if (drops.length > target) {
+          drops.length = target;
+        }
+
+        // wind: steady base + slow oscillation (no pointer gust)
+        const stormSway = cfg.gust * Math.sin(t * 0.012) * 6;
+        const wind = cfg.wind * cfg.speed[1] + stormSway;
+
+        // background trail-fade
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "rgba(" + bgRgb.r + "," + bgRgb.g + "," + bgRgb.b + "," + cfg.trail.toFixed(3) + ")";
+        ctx.fillRect(0, 0, W, H);
+
+        // mist: faint fog band rising from the ground
+        if (mistOn) {
+          const g = ctx.createLinearGradient(0, H, 0, H * 0.45);
+          g.addColorStop(0, "rgba(" + tintRgb.r + "," + tintRgb.g + "," + tintRgb.b + ",0.05)");
+          g.addColorStop(1, "rgba(" + tintRgb.r + "," + tintRgb.g + "," + tintRgb.b + ",0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, H * 0.45, W, H * 0.55);
+        }
+
+        // lightning flash (storm)
+        if (cfg.lightning && Math.random() < 0.004) flash = 1;
+        flash *= 0.86;
+        if (flash > 0.01) {
+          ctx.fillStyle = "rgba(220,228,235," + (flash * 0.10).toFixed(3) + ")";
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // drops
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+        for (let i = 0; i < drops.length; i++) {
+          const d = drops[i];
+          const near = 0.4 + 0.6 * d.layer;
+          const speed = (cfg.speed[0] + (cfg.speed[1] - cfg.speed[0]) * d.seed) * near;
+          const len = (cfg.len[0] + (cfg.len[1] - cfg.len[0]) * d.seed) * (0.6 + 0.6 * d.layer);
+          const vx = wind * (0.5 + d.layer);
+          const op = (0.10 + 0.42 * d.layer) * (mood === "storm" ? 0.9 : 1);
+
+          d.x += vx;
+          d.y += speed;
+
+          const nx = d.x - vx * (len / speed);
+          const ny = d.y - len;
+          const grad = ctx.createLinearGradient(nx, ny, d.x, d.y);
+          grad.addColorStop(0, "rgba(" + tintRgb.r + "," + tintRgb.g + "," + tintRgb.b + ",0)");
+          grad.addColorStop(1, "rgba(" + tintRgb.r + "," + tintRgb.g + "," + tintRgb.b + "," + op.toFixed(3) + ")");
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = cfg.w * (0.4 + 0.9 * d.layer);
+          ctx.beginPath();
+          ctx.moveTo(nx, ny);
+          ctx.lineTo(d.x, d.y);
+          ctx.stroke();
+
+          if (d.y > H) {
+            if (splashOn && d.layer > 0.55 && Math.random() < 0.28 && ripples.length < 90) {
+              ripples.push({ x: d.x, y: H - 3, r: 0, max: rnd(8, 20) * d.layer, a: 0.16 + 0.18 * d.layer });
+            }
+            Object.assign(d, makeDrop(true), { x: Math.random() * W });
+          } else if (d.x < -40 || d.x > W + 40) {
+            Object.assign(d, makeDrop(true), { x: vx > 0 ? -20 : W + 20 });
+          }
+        }
+
+        // ripples
+        ctx.globalCompositeOperation = "source-over";
+        ctx.lineWidth = 1;
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          rp.r += 0.9;
+          rp.a *= 0.95;
+          if (rp.a < 0.01 || rp.r > rp.max) { ripples.splice(i, 1); continue; }
+          ctx.strokeStyle = "rgba(" + tintRgb.r + "," + tintRgb.g + "," + tintRgb.b + "," + rp.a.toFixed(3) + ")";
+          ctx.beginPath();
+          ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.30, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // HUD readout (~3x/sec)
+        if (hudFrame++ % 20 === 0) {
+          const col = "rgb(" + tintRgb.r + "," + tintRgb.g + "," + tintRgb.b + ")";
+          hudDot.style.background = col;
+          hudDot.style.boxShadow = "0 0 6px " + col;
+          hudLabel.textContent = mood + " · " + drops.length + " drops";
+        }
+
+        raf = requestAnimationFrame(frame);
+      }
+
+      function start() {
+        canvas.style.display = "";
+        hud.style.display = "";
+        readColors();
+        if (!raf) raf = requestAnimationFrame(frame);
+      }
+      function stop() {
+        canvas.style.display = "none";
+        hud.style.display = "none";
+        if (raf) { cancelAnimationFrame(raf); raf = null; }
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        drops.forEach(d => { d.update(); d.draw(); });
-        raf = requestAnimationFrame(animate);
+      }
+      function setTheme(theme) { theme === "dark" ? start() : stop(); }
+      function set(partial) {
+        if (partial && typeof partial === "object") {
+          Object.assign(settings, partial);
+          try { localStorage.setItem("exxk_drizzle", JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+        }
       }
 
-      function start() { canvas.style.display = ""; if (!raf) animate(); }
-      function stop() { canvas.style.display = "none"; if (raf) { cancelAnimationFrame(raf); raf = null; } }
-      function setTheme(theme) { theme === "dark" ? start() : stop(); }
-
-      for (let i = 0; i < COUNT; i++) { const d = new Raindrop(); d.reset(); drops.push(d); }
       window.addEventListener("resize", resize);
       resize();
       setTheme(document.documentElement.getAttribute("data-theme") || "dark");
 
-      return { setTheme, stop };
+      return { setTheme, stop, start, set };
     })();
 
     document.addEventListener("visibilitychange", () => {
