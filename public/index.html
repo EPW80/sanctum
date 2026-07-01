@@ -27,6 +27,17 @@
         --overlay: rgba(250, 250, 248, 0.85);
         --error: #c0392b;
         --success: #27ae60;
+        /* sun mode palette (read by the sun canvas via getComputedStyle) */
+        --sun-sky-top: #fff7e6;
+        --sun-sky-mid: #ffeac6;
+        --sun-sky-bottom: #ffdca8;
+        --sun-core: #fff0c6;
+        --sun-mid: #ffe49a;
+        --sun-warm: #ffce66;
+        --sun-edge: #ffb646;
+        --sun-ray: #ffc96c;
+        --sun-glow: #ffdd96;
+        --sun-tint: #f0b23c;
       }
       html[data-theme="dark"] {
         --bg: #111111;
@@ -661,6 +672,23 @@
       }
       .dz-toggle.active { background: var(--drizzle-tint); border-color: var(--drizzle-tint); }
       .dz-toggle.active::after { transform: translateX(16px); background: var(--bg); }
+
+      /* === Sun === */
+      #sun-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+      #sun-hud {
+        position: fixed; left: 20px; bottom: 18px; z-index: 2; display: none;
+        align-items: center; gap: 8px;
+        padding: 6px 12px; border: 1px solid var(--accent-soft); border-radius: 100px;
+        background: color-mix(in srgb, var(--bg) 60%, transparent);
+        backdrop-filter: blur(6px);
+        color: var(--ink-dim); font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 0.72rem; letter-spacing: 0.02em; pointer-events: none;
+      }
+      #sun-hud .dot {
+        width: 6px; height: 6px; border-radius: 50%;
+        background: var(--sun-tint); box-shadow: 0 0 6px var(--sun-tint);
+      }
+      .icon-btn.is-active { color: var(--ink); }
     </style>
   </head>
   <body>
@@ -701,12 +729,16 @@
       <button type="button" id="drizzle-hud" aria-expanded="false" aria-label="Drizzle controls"><span class="dot"></span><span class="label"></span></button>
     </div>
 
+    <canvas id="sun-canvas"></canvas>
+    <div id="sun-hud"><span class="dot"></span><span class="label"></span></div>
+
     <!-- Board View -->
     <div id="board-view">
       <header>
         <div class="container">
           <h1><a href="#/" id="site-title">exxk</a></h1>
           <div class="header-actions">
+            <button id="btn-sun-board" class="icon-btn" title="Sun mode" aria-label="Toggle sun mode" aria-pressed="false">☀</button>
             <button id="btn-theme-board" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">☽</button>
           </div>
         </div>
@@ -734,6 +766,7 @@
         <div class="container">
           <h1><a href="#/">exxk</a></h1>
           <div class="header-actions">
+            <button id="btn-sun-admin" class="icon-btn" title="Sun mode" aria-label="Toggle sun mode" aria-pressed="false">☀</button>
             <button id="btn-theme-admin" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">☽</button>
             <button id="btn-admin-logout" class="icon-btn" title="Log out" aria-label="Log out">✕</button>
           </div>
@@ -838,6 +871,7 @@
     })();
 
     function toggleTheme() {
+      if (sunOn) { sun.stop(); sunOn = false; localStorage.removeItem("exxk_sun"); setSunButtons(); }
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       localStorage.setItem("exxk_theme", next);
@@ -1650,9 +1684,202 @@
       return { setTheme, stop, start, set };
     })();
 
+    // === Sun ===
+    // Ambient warm-sky canvas: a pixel sun positioned by the real local clock.
+    // Colours come from CSS vars (--sun-*) per convention. Toggled independently
+    // of the theme (see toggleSun); mutually exclusive with drizzle.
+    const sun = (function () {
+      const canvas = document.getElementById("sun-canvas");
+      const ctx = canvas.getContext("2d");
+      const hud = document.getElementById("sun-hud");
+      const hudDot = hud.querySelector(".dot");
+      const hudLabel = hud.querySelector(".label");
+
+      function hexToRgb(h) {
+        const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec((h || "").trim());
+        return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : { r: 255, g: 255, b: 255 };
+      }
+      const rgb = (c) => "rgb(" + c.r + "," + c.g + "," + c.b + ")";
+      const rgba = (c, a) => "rgba(" + c.r + "," + c.g + "," + c.b + "," + a + ")";
+
+      let pal = null;
+      function readColors() {
+        const cs = getComputedStyle(document.documentElement);
+        const v = (n) => hexToRgb(cs.getPropertyValue(n));
+        pal = {
+          skyTop: v("--sun-sky-top"), skyMid: v("--sun-sky-mid"), skyBottom: v("--sun-sky-bottom"),
+          core: v("--sun-core"), mid: v("--sun-mid"), warm: v("--sun-warm"), edge: v("--sun-edge"),
+          ray: v("--sun-ray"), glow: v("--sun-glow"), tint: v("--sun-tint"),
+        };
+      }
+
+      // Pre-bake a pixelated sun sprite centered in its own square canvas so it
+      // can be re-blitted cheaply each frame as the day passes.
+      function buildSunSprite(R) {
+        const half = Math.ceil(R * 2.7);
+        const S = half * 2;
+        const cv = document.createElement("canvas");
+        cv.width = S; cv.height = S;
+        const c = cv.getContext("2d");
+        const sx = half, sy = half, cell = 16;
+
+        const bloom = c.createRadialGradient(sx, sy, R * 0.2, sx, sy, R * 2.6);
+        bloom.addColorStop(0, rgba(pal.glow, 0.55));
+        bloom.addColorStop(0.45, rgba(pal.glow, 0.20));
+        bloom.addColorStop(1, rgba(pal.glow, 0));
+        c.fillStyle = bloom; c.fillRect(0, 0, S, S);
+
+        for (let y = 0; y < S; y += cell) {
+          for (let x = 0; x < S; x += cell) {
+            const cx = x + cell / 2, cy = y + cell / 2;
+            const d = Math.hypot(cx - sx, cy - sy) / R;
+            const checker = (((Math.round(x / cell)) + (Math.round(y / cell))) % 2 === 0);
+            let col = null;
+            if (d < 0.46) col = rgb(pal.core);
+            else if (d < 0.66) col = rgb(pal.mid);
+            else if (d < 0.84) col = rgb(pal.warm);
+            else if (d < 1.0) col = rgb(pal.edge);
+            else if (d < 1.24) { if (checker && Math.random() < 0.9) col = rgb(pal.ray); }
+            else if (d < 1.55) { if (checker && Math.random() < 0.3) col = rgba(pal.ray, 0.5); }
+            if (col) { c.fillStyle = col; c.fillRect(x + 0.5, y + 0.5, cell - 1, cell - 1); }
+          }
+        }
+
+        const rays = 8;
+        for (let i = 0; i < rays; i++) {
+          const a = (i / rays) * Math.PI * 2 + 0.2;
+          for (let k = 0; k < 3; k++) {
+            const dist = R * (1.32 + k * 0.24);
+            const rx = Math.round((sx + Math.cos(a) * dist) / cell) * cell;
+            const ry = Math.round((sy + Math.sin(a) * dist) / cell) * cell;
+            if (k > 0 && Math.random() < 0.3) continue;
+            const ra = (k === 0 ? 0.9 : 0.55 - k * 0.15) * (0.6 + Math.random() * 0.55);
+            c.fillStyle = rgba(pal.ray, Math.min(1, ra).toFixed(2));
+            c.fillRect(rx + 0.5, ry + 0.5, cell - 1, cell - 1);
+          }
+        }
+        return cv;
+      }
+
+      // Sun position from the real local clock: rises east/low ~06:00, peaks
+      // top-centre at midday, sets west/low ~18:00.
+      function sunPos(W, H) {
+        const now = new Date();
+        const hours = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+        let p = (hours - 6) / 12;
+        p = Math.max(0, Math.min(1, p));
+        return { x: W * (0.12 + 0.76 * p), y: H * (0.66 - 0.48 * Math.sin(p * Math.PI)), p };
+      }
+      function clockLabel() {
+        const now = new Date();
+        return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+      }
+
+      let W = 0, H = 0, dpr = 1, t = 0, raf = null, hudFrame = 0, frames = [];
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth; H = window.innerHeight;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        readColors();
+        const sunR = Math.min(W, H) * 0.23;
+        frames = [];
+        for (let i = 0; i < 5; i++) frames.push(buildSunSprite(sunR));
+      }
+
+      function frame() {
+        t += 1;
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, rgb(pal.skyTop));
+        g.addColorStop(0.55, rgb(pal.skyMid));
+        g.addColorStop(1, rgb(pal.skyBottom));
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+        if (frames.length) {
+          const pos = sunPos(W, H);
+          const spr = frames[Math.floor(t / 9) % frames.length];
+          const hw = spr.width / 2;
+          ctx.drawImage(spr, pos.x - hw, pos.y - hw);
+        }
+
+        const mg = ctx.createLinearGradient(0, H, 0, H * 0.5);
+        mg.addColorStop(0, rgba(pal.skyTop, 0.10));
+        mg.addColorStop(1, rgba(pal.skyTop, 0));
+        ctx.fillStyle = mg; ctx.fillRect(0, H * 0.5, W, H * 0.5);
+
+        if (hudFrame++ % 20 === 0) {
+          const col = rgb(pal.tint);
+          hudDot.style.background = col;
+          hudDot.style.boxShadow = "0 0 6px " + col;
+          hudLabel.textContent = "sunshine · " + clockLabel();
+        }
+        raf = requestAnimationFrame(frame);
+      }
+
+      function start() {
+        canvas.style.display = "block";
+        hud.style.display = "inline-flex";
+        resize();
+        if (!raf) raf = requestAnimationFrame(frame);
+      }
+      function stop() {
+        canvas.style.display = "none";
+        hud.style.display = "none";
+        if (raf) { cancelAnimationFrame(raf); raf = null; }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      function isOn() { return !!raf; }
+
+      window.addEventListener("resize", () => { if (raf) resize(); });
+      return { start, stop, isOn };
+    })();
+
+    // Sun mode is an independent toggle: it forces the light theme, hides the
+    // drizzle rain, and restores the previous theme when switched off.
+    let sunOn = false;
+    function setSunButtons() {
+      document.querySelectorAll("#btn-sun-board, #btn-sun-admin").forEach((b) => {
+        b.classList.toggle("is-active", sunOn);
+        b.setAttribute("aria-pressed", String(sunOn));
+      });
+    }
+    function toggleSun() {
+      if (!sunOn) {
+        const prev = document.documentElement.getAttribute("data-theme") || "dark";
+        localStorage.setItem("exxk_sun_prev", prev);
+        document.documentElement.setAttribute("data-theme", "light");
+        localStorage.setItem("exxk_theme", "light");
+        drizzle.stop();
+        sun.start();
+        sunOn = true;
+        localStorage.setItem("exxk_sun", "1");
+      } else {
+        sun.stop();
+        const prev = localStorage.getItem("exxk_sun_prev") || "dark";
+        document.documentElement.setAttribute("data-theme", prev);
+        localStorage.setItem("exxk_theme", prev);
+        sunOn = false;
+        localStorage.removeItem("exxk_sun");
+        drizzle.setTheme(prev);
+      }
+      setSunButtons();
+    }
+
     document.addEventListener("visibilitychange", () => {
-      document.hidden ? drizzle.stop() : drizzle.setTheme(document.documentElement.getAttribute("data-theme") || "dark");
+      if (document.hidden) { drizzle.stop(); sun.stop(); return; }
+      if (sunOn) sun.start();
+      else drizzle.setTheme(document.documentElement.getAttribute("data-theme") || "dark");
     });
+
+    // Restore persisted sun mode on load (theme was already forced light above).
+    if (localStorage.getItem("exxk_sun")) {
+      document.documentElement.setAttribute("data-theme", "light");
+      drizzle.stop();
+      sun.start();
+      sunOn = true;
+      setSunButtons();
+    }
 
     // === Init ===
     window.addEventListener("hashchange", route);
@@ -1660,6 +1887,7 @@
 
     // === Static element event listeners (replaces inline handlers) ===
     document.addEventListener("click", e => { if (e.target.closest("#btn-theme-board, #btn-theme-admin")) toggleTheme(); });
+    document.addEventListener("click", e => { if (e.target.closest("#btn-sun-board, #btn-sun-admin")) toggleSun(); });
     const catSelect = document.getElementById("compose-category");
     CATEGORIES.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; catSelect.appendChild(o); });
     catSelect.value = "note";
