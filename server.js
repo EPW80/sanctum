@@ -206,7 +206,10 @@ function publicFilter() {
 }
 
 function isPubliclyVisible(post) {
-  return post.status !== "draft" && (!post.publishAt || new Date(post.publishAt) <= new Date());
+  return (
+    post.status !== "draft" &&
+    (!post.publishAt || new Date(post.publishAt) <= new Date())
+  );
 }
 
 // === Post ID Validation ===
@@ -260,17 +263,20 @@ function normalizeTag(s) {
 // Normalize, drop empties, and dedupe an incoming tags array. Returns
 // { valid:false, error } or { valid:true, tags }.
 function validateTags(raw) {
-  if (!Array.isArray(raw)) return { valid: false, error: "tags must be an array" };
+  if (!Array.isArray(raw))
+    return { valid: false, error: "tags must be an array" };
   const seen = new Set();
   for (const t of raw) {
-    if (typeof t !== "string") return { valid: false, error: "tags must be strings" };
+    if (typeof t !== "string")
+      return { valid: false, error: "tags must be strings" };
     const norm = normalizeTag(t);
     if (!norm) continue;
     if (norm.length > TAG_MAX_LEN)
       return { valid: false, error: `tag exceeds ${TAG_MAX_LEN} characters` };
     seen.add(norm);
   }
-  if (seen.size > TAGS_MAX) return { valid: false, error: `tags limited to ${TAGS_MAX}` };
+  if (seen.size > TAGS_MAX)
+    return { valid: false, error: `tags limited to ${TAGS_MAX}` };
   return { valid: true, tags: [...seen] };
 }
 
@@ -548,8 +554,9 @@ app.get("/api/posts", async (req, res) => {
       if (!isNaN(before.getTime())) query.createdAt = { $lt: before };
     }
 
-    // Exclude full media base64 from the list — only the first item's id/type is
-    // needed for a thumbnail. Keeps list payloads and DB reads small as posts grow.
+    // Project only the media fields the list needs — the first item's id/type/fileId
+    // for a thumbnail — and never the full media array (nor any legacy inline base64
+    // `data` on un-migrated docs). Keeps list payloads and DB reads small as posts grow.
     const projection =
       "postId title category content media.id media.type media.fileId status publishAt tags skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
@@ -589,7 +596,10 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
     }
     if (!req.headers.authorization && isPubliclyVisible(post)) {
       post.viewCount = (post.viewCount || 0) + 1;
-      await Post.updateOne({ postId: req.params.id }, { $inc: { viewCount: 1 } });
+      await Post.updateOne(
+        { postId: req.params.id },
+        { $inc: { viewCount: 1 } },
+      );
     }
     res.json({ post: serializePostForDetail(post) });
   } catch (err) {
@@ -625,7 +635,6 @@ app.post(
   },
 );
 
-// Create post (auth required)
 // Validate the publishing controls on a write request. Returns { valid:false, error }
 // or { valid:true, status?, publishAt? } where an undefined field means "not supplied".
 function validatePublish(body) {
@@ -641,13 +650,15 @@ function validatePublish(body) {
       out.publishAt = null;
     } else {
       const d = new Date(body.publishAt);
-      if (isNaN(d.getTime())) return { valid: false, error: "invalid publishAt" };
+      if (isNaN(d.getTime()))
+        return { valid: false, error: "invalid publishAt" };
       out.publishAt = d;
     }
   }
   return out;
 }
 
+// Create post (auth required)
 app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
   try {
     const { title, category, content, media } = req.body;
@@ -824,7 +835,10 @@ app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
 app.get(["/feed.xml", "/rss", "/feed"], async (req, res) => {
   try {
     const base = feedBaseUrl(req);
-    const posts = await Post.find(publicFilter(), "postId title category content createdAt")
+    const posts = await Post.find(
+      publicFilter(),
+      "postId title category content createdAt",
+    )
       .sort({ createdAt: -1 })
       .limit(FEED_MAX)
       .lean();
