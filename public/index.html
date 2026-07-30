@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Manrope:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Manrope:wght@400;500;600&family=Press+Start+2P&display=swap"
       rel="stylesheet"
     />
     <style>
@@ -38,6 +38,21 @@
         --sun-ray: #ffc96c;
         --sun-glow: #ffdd96;
         --sun-tint: #f0b23c;
+        /* tip jar: mostly aliases the palette above; the pixel coin/sun gets its
+           own hues since --accent here means ink, not a colour */
+        --tip-ink: var(--ink);
+        --tip-muted: var(--ink-dim);
+        --tip-faint: #8d8c85;
+        --tip-line: var(--border);
+        --tip-field: var(--bg-surface);
+        --tip-sheet-bg: #fbfaf7;
+        --tip-sheet-border: #e0ddd4;
+        --tip-sheet-shadow: 0 34px 90px -34px rgba(27, 27, 25, 0.35);
+        --tip-overlay: rgba(27, 27, 25, 0.3);
+        --tip-coin: #6f8398;
+        --tip-coin-2: #93a6b8;
+        --tip-coin-3: #dbe4ec;
+        --tip-coin-soft: #a8b8c6;
       }
       html[data-theme="dark"] {
         --bg: #111111;
@@ -54,6 +69,37 @@
         --overlay: rgba(17, 17, 17, 0.85);
         --error: #e74c3c;
         --success: #2ecc71;
+        --tip-ink: var(--ink);
+        --tip-muted: var(--ink-dim);
+        --tip-faint: #6b6b6b;
+        --tip-line: var(--border);
+        --tip-field: var(--bg-surface);
+        --tip-sheet-bg: #191919;
+        --tip-sheet-border: #303030;
+        --tip-sheet-shadow: 0 34px 90px -30px rgba(0, 0, 0, 0.85);
+        --tip-overlay: rgba(0, 0, 0, 0.58);
+        --tip-coin: #9fb4c7;
+        --tip-coin-2: #7d93a8;
+        --tip-coin-3: #dfe9f1;
+        --tip-coin-soft: #6d8296;
+      }
+      /* Sun mode runs on the light palette with a warm sky painted behind it, so the
+         tip sheet gets warm tokens of its own. Scoped to --tip-* on purpose: the rest
+         of the app is untouched. */
+      html[data-sun="1"] {
+        --tip-ink: #3a2a18;
+        --tip-muted: #8a6f52;
+        --tip-faint: #a08a6d;
+        --tip-line: rgba(120, 80, 40, 0.18);
+        --tip-field: rgba(255, 255, 255, 0.55);
+        --tip-sheet-bg: #fffaf3;
+        --tip-sheet-border: rgba(255, 255, 255, 0.85);
+        --tip-sheet-shadow: 0 34px 90px -34px rgba(120, 70, 20, 0.6);
+        --tip-overlay: rgba(58, 42, 24, 0.3);
+        --tip-coin: #f0b23c;
+        --tip-coin-2: #ffce66;
+        --tip-coin-3: #fff0c6;
+        --tip-coin-soft: #ffd189;
       }
 
       html, body { transition: background-color 0.3s ease, color 0.3s ease; }
@@ -599,6 +645,123 @@
       }
       .confirm-box .form-actions { justify-content: center; }
 
+      /* === Tip Jar === */
+      .tip-pill {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 6px 12px 6px 10px; border: 1px solid var(--tip-line); border-radius: 100px;
+        background: var(--tip-field); color: var(--tip-muted);
+        font-family: inherit; font-size: 0.78rem; font-weight: 500; line-height: 1;
+        cursor: pointer; transition: color 0.18s ease, border-color 0.18s ease;
+      }
+      .tip-pill:hover { color: var(--tip-ink); border-color: var(--tip-muted); }
+      /* Both graphics are grids of coloured boxes, matching the canvas sun's pixel
+         language — deliberately not SVG or an icon font. */
+      .tip-coin { display: grid; grid-template-columns: repeat(3, 3px); grid-template-rows: repeat(3, 3px); gap: 1px; }
+      .tip-coin i:nth-child(2n) { background: var(--tip-coin); }
+      .tip-coin i:nth-child(5) { background: var(--tip-coin-soft); }
+      .tip-sun-mark {
+        display: grid; grid-template-columns: repeat(5, 10px); grid-template-rows: repeat(5, 10px);
+        gap: 2px; justify-content: center; margin: 6px auto 20px;
+      }
+      .tip-sun-mark i:nth-child(2), .tip-sun-mark i:nth-child(4),
+      .tip-sun-mark i:nth-child(11), .tip-sun-mark i:nth-child(15),
+      .tip-sun-mark i:nth-child(22), .tip-sun-mark i:nth-child(24) { background: var(--tip-coin-soft); }
+      .tip-sun-mark i:nth-child(7), .tip-sun-mark i:nth-child(9),
+      .tip-sun-mark i:nth-child(17), .tip-sun-mark i:nth-child(19) { background: var(--tip-coin); }
+      .tip-sun-mark i:nth-child(8), .tip-sun-mark i:nth-child(12),
+      .tip-sun-mark i:nth-child(14), .tip-sun-mark i:nth-child(18) { background: var(--tip-coin-2); }
+      .tip-sun-mark i:nth-child(13) { background: var(--tip-coin-3); }
+
+      .tip-overlay {
+        position: fixed; inset: 0; z-index: 1000;
+        display: flex; align-items: center; justify-content: center; padding: 20px;
+        background: var(--tip-overlay); backdrop-filter: blur(4px);
+        animation: tipFade 0.18s ease-out;
+      }
+      .tip-sheet {
+        width: min(400px, 100%); max-height: calc(100vh - 40px); overflow-y: auto;
+        padding: 24px 24px 22px;
+        border: 1px solid var(--tip-sheet-border); border-radius: 20px;
+        background: var(--tip-sheet-bg); box-shadow: var(--tip-sheet-shadow);
+        color: var(--tip-ink);
+        animation: tipRise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+      }
+      /* The sheet takes focus on open so screen readers announce the dialog; it isn't
+         itself an interactive control, so it shouldn't wear a focus ring. */
+      .tip-sheet:focus { outline: none; }
+      @keyframes tipFade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes tipRise {
+        from { opacity: 0; transform: translateY(10px) scale(0.985); }
+        to { opacity: 1; transform: none; }
+      }
+      .tip-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+      .tip-chip {
+        font-family: "Press Start 2P", monospace; font-size: 7px; line-height: 1;
+        letter-spacing: 1px; text-transform: uppercase;
+        padding: 6px 9px; border: 1px solid var(--tip-line); border-radius: 5px;
+        background: var(--tip-field); color: var(--tip-muted);
+      }
+      .tip-close {
+        background: none; border: none; cursor: pointer; color: var(--tip-muted);
+        font-size: 1.05rem; line-height: 1; padding: 4px 2px; margin: -2px -2px 0 0;
+        transition: color 0.18s ease;
+      }
+      .tip-close:hover { color: var(--tip-ink); }
+      .tip-title { font-family: "Newsreader", serif; font-weight: 600; font-size: 1.4rem; line-height: 1.25; color: var(--tip-ink); margin-bottom: 8px; }
+      .tip-body { font-size: 0.9rem; line-height: 1.6; color: var(--tip-muted); margin-bottom: 20px; text-wrap: pretty; }
+      .tip-fine { font-size: 0.74rem; line-height: 1.5; color: var(--tip-faint); }
+      .tip-reassure { margin: 12px 0 18px; }
+      .tip-note { margin-top: 12px; text-align: center; font-size: 0.72rem; }
+      .tip-amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .tip-amounts button {
+        padding: 15px 0; border: 1px solid var(--tip-line); border-radius: 12px;
+        background: var(--tip-field); color: var(--tip-ink);
+        font-family: "Press Start 2P", monospace; font-size: 11px; letter-spacing: 0.5px;
+        cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+      .tip-amounts button.is-selected { border-color: var(--tip-ink); background: var(--tip-ink); color: var(--tip-sheet-bg); }
+      .tip-primary {
+        width: 100%; padding: 13px; border: none; border-radius: 100px;
+        background: var(--tip-ink); color: var(--tip-sheet-bg);
+        font-family: inherit; font-size: 0.92rem; font-weight: 600;
+        cursor: pointer; transition: opacity 0.15s ease;
+      }
+      .tip-primary:disabled { opacity: 0.35; cursor: default; }
+      .tip-link {
+        display: block; margin: 12px auto 0; padding: 4px;
+        background: none; border: none; cursor: pointer;
+        color: var(--tip-muted); font-family: inherit; font-size: 0.8rem;
+        transition: color 0.18s ease;
+      }
+      .tip-link:hover { color: var(--tip-ink); }
+      .tip-sum {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 13px 15px; border: 1px solid var(--tip-line); border-radius: 12px;
+        background: var(--tip-field); margin-bottom: 18px;
+      }
+      .tip-sum-label { font-size: 0.85rem; color: var(--tip-muted); }
+      .tip-sum-right { display: flex; align-items: center; gap: 10px; }
+      .tip-amount { font-family: "Press Start 2P", monospace; font-size: 11px; color: var(--tip-ink); }
+      .tip-change {
+        background: none; border: none; padding: 0; cursor: pointer;
+        color: var(--tip-muted); font-family: inherit; font-size: 0.78rem;
+        text-decoration: underline; transition: color 0.18s ease;
+      }
+      .tip-change:hover { color: var(--tip-ink); }
+      .tip-thanks { text-align: center; padding: 6px 0 2px; }
+      .tip-thanks .tip-body { margin-bottom: 4px; }
+      .tip-thanks .tip-fine { margin-bottom: 20px; }
+      .tip-back {
+        width: 100%; padding: 12px; border: 1px solid var(--tip-line); border-radius: 100px;
+        background: var(--tip-field); color: var(--tip-ink);
+        font-family: inherit; font-size: 0.9rem; font-weight: 600;
+        cursor: pointer; transition: border-color 0.18s ease;
+      }
+      .tip-back:hover { border-color: var(--tip-muted); }
+      @media (prefers-reduced-motion: reduce) {
+        .tip-overlay, .tip-sheet { animation: none; }
+      }
+
       /* === Footer === */
       footer {
         padding: 40px 0;
@@ -738,6 +901,10 @@
         <div class="container">
           <h1><a href="#/" id="site-title">exxk</a></h1>
           <div class="header-actions">
+            <button id="btn-tip" class="tip-pill hidden" aria-haspopup="dialog">
+              <span class="tip-coin" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              tip
+            </button>
             <button id="btn-sun-board" class="icon-btn" title="Sun mode" aria-label="Toggle sun mode" aria-pressed="false">☀</button>
             <button id="btn-theme-board" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">☽</button>
           </div>
@@ -843,6 +1010,56 @@
         <div class="form-actions">
           <button class="btn btn-danger" id="confirm-yes">yes</button>
           <button id="btn-confirm-cancel" class="btn">cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tip Jar -->
+    <div id="tip-overlay" class="tip-overlay hidden">
+      <div class="tip-sheet" id="tip-sheet" role="dialog" aria-modal="true" aria-label="Tip the journal" tabindex="-1">
+        <div class="tip-head">
+          <span class="tip-chip">tip jar</span>
+          <button class="tip-close" id="btn-tip-close" aria-label="Close">✕</button>
+        </div>
+
+        <!-- Stage 1: choose amount -->
+        <div id="tip-stage-choose">
+          <h2 class="tip-title">Leave a little sun</h2>
+          <p class="tip-body">exxk is free to read and stays that way. If something here was worth your morning, you can put a coin in the jar.</p>
+          <div class="tip-amounts" id="tip-amounts" role="radiogroup" aria-label="Tip amount">
+            <button type="button" role="radio" aria-checked="false" data-amount="1">$1</button>
+            <button type="button" role="radio" aria-checked="false" data-amount="3">$3</button>
+            <button type="button" role="radio" aria-checked="false" data-amount="5">$5</button>
+          </div>
+          <p class="tip-fine tip-reassure">One-time. Not a subscription, not a membership — nothing changes about what you can read.</p>
+          <button class="tip-primary" id="btn-tip-continue" disabled>Choose an amount</button>
+          <button class="tip-link" id="btn-tip-dismiss">Maybe another day</button>
+        </div>
+
+        <!-- Stage 2: confirm -->
+        <div id="tip-stage-confirm" class="hidden">
+          <h2 class="tip-title">Confirm your tip</h2>
+          <div class="tip-sum">
+            <span class="tip-sum-label">Tip to exxk</span>
+            <span class="tip-sum-right">
+              <span class="tip-amount" id="tip-sum-amount"></span>
+              <button class="tip-change" id="btn-tip-change">change</button>
+            </span>
+          </div>
+          <button class="tip-primary" id="btn-tip-send">Continue to checkout</button>
+          <div id="tip-error" class="error-msg hidden"></div>
+          <p class="tip-fine tip-note">Charged once, today. You'll finish on Stripe's secure page — your card details never reach this site.</p>
+        </div>
+
+        <!-- Stage 3: thank you -->
+        <div id="tip-stage-thanks" class="hidden">
+          <div class="tip-thanks">
+            <div class="tip-sun-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <h2 class="tip-title">Thank you, truly</h2>
+            <p class="tip-body" id="tip-thanks-line"></p>
+            <p class="tip-fine">A receipt is on its way. Nothing else will be charged.</p>
+            <button class="tip-back" id="btn-tip-done">Back to reading</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1067,6 +1284,15 @@
         }
       } else {
         document.getElementById("board-view").classList.remove("hidden");
+        // Returning from Stripe Checkout: verify the session, then scrub its id from
+        // the URL (replaceState, so this doesn't re-enter the router).
+        if (hash.startsWith("#/tip/thanks")) {
+          const qi = hash.indexOf("?");
+          const sid = (qi >= 0 ? new URLSearchParams(hash.slice(qi + 1)).get("s") : null)
+            || new URLSearchParams(location.search).get("s");
+          history.replaceState(null, "", location.pathname + "#/");
+          if (sid) tip.handleReturn(sid);
+        }
         const { q, category, tag } = parseBoardParams(hash);
         state.category = category;
         state.q = q;
@@ -1080,6 +1306,8 @@
     // === Board ===
     const CATEGORIES = "__CATEGORIES_JSON__";
     const REACTIONS = "__REACTIONS_JSON__";
+    // Server-injected: false when STRIPE_SECRET_KEY is unset, so the tip pill stays hidden.
+    const TIPS_ENABLED = "__TIPS_ENABLED__";
 
     function renderCategoryNav() {
       const nav = document.getElementById("cat-nav");
@@ -1671,6 +1899,7 @@
       // Click anywhere on the page adds a wind gust + a ground ripple.
       window.addEventListener("pointerdown", (e) => {
         if (!raf) return; // only while active (dark theme, tab visible)
+        if (isTipOpen()) return; // don't disturb the weather from inside the tip sheet
         gust += (Math.random() < 0.5 ? -1 : 1) * 2.2;
         if (ripples.length < 90) ripples.push({ x: e.clientX, y: H - 4, r: 0, max: rnd(26, 46), a: 0.5 });
       }, { passive: true });
@@ -1849,6 +2078,7 @@
         const prev = document.documentElement.getAttribute("data-theme") || "dark";
         localStorage.setItem("exxk_sun_prev", prev);
         document.documentElement.setAttribute("data-theme", "light");
+        document.documentElement.setAttribute("data-sun", "1");
         localStorage.setItem("exxk_theme", "light");
         drizzle.stop();
         sun.start();
@@ -1858,6 +2088,7 @@
         sun.stop();
         const prev = localStorage.getItem("exxk_sun_prev") || "dark";
         document.documentElement.setAttribute("data-theme", prev);
+        document.documentElement.removeAttribute("data-sun");
         localStorage.setItem("exxk_theme", prev);
         sunOn = false;
         localStorage.removeItem("exxk_sun");
@@ -1875,11 +2106,151 @@
     // Restore persisted sun mode on load (theme was already forced light above).
     if (localStorage.getItem("exxk_sun")) {
       document.documentElement.setAttribute("data-theme", "light");
+      document.documentElement.setAttribute("data-sun", "1");
       drizzle.stop();
       sun.start();
       sunOn = true;
       setSunButtons();
     }
+
+    // === Tip Jar ===
+    // A three-stage dialog for one-time reader tips. The charge happens on Stripe's
+    // hosted page, so stage 2 hands off and stage 3 renders on the way back — only
+    // after the server confirms the session was actually paid. By design this never
+    // nags: it opens from the pill alone, no amount is ever preselected, and ✕ / Esc /
+    // backdrop / "Maybe another day" all close it immediately with no second ask.
+    function isTipOpen() {
+      return !document.getElementById("tip-overlay").classList.contains("hidden");
+    }
+
+    const tip = (function () {
+      const overlay = document.getElementById("tip-overlay");
+      const sheet = document.getElementById("tip-sheet");
+      const stages = {
+        choose: document.getElementById("tip-stage-choose"),
+        confirm: document.getElementById("tip-stage-confirm"),
+        thanks: document.getElementById("tip-stage-thanks"),
+      };
+      const amountsEl = document.getElementById("tip-amounts");
+      const tiers = Array.from(amountsEl.querySelectorAll("[data-amount]"));
+      const continueBtn = document.getElementById("btn-tip-continue");
+      const sendBtn = document.getElementById("btn-tip-send");
+      const errEl = document.getElementById("tip-error");
+      let stage = "choose";
+      let amount = null; // starts null, always — nothing is preselected
+      let busy = false;
+      let lastFocus = null;
+
+      function render() {
+        Object.keys(stages).forEach((k) => stages[k].classList.toggle("hidden", k !== stage));
+        tiers.forEach((b) => {
+          const on = Number(b.dataset.amount) === amount;
+          b.classList.toggle("is-selected", on);
+          b.setAttribute("aria-checked", String(on));
+          // Roving tabindex: the radiogroup is one tab stop, arrows move within it.
+          b.tabIndex = on || (amount == null && b === tiers[0]) ? 0 : -1;
+        });
+        continueBtn.disabled = amount == null;
+        continueBtn.textContent = amount == null ? "Choose an amount" : "Continue";
+        document.getElementById("tip-sum-amount").textContent = amount == null ? "" : "$" + amount;
+        sendBtn.disabled = busy;
+        sendBtn.textContent = busy ? "Redirecting…" : "Continue to checkout";
+      }
+
+      function open(atStage, paidAmount) {
+        stage = atStage || "choose";
+        amount = paidAmount != null ? paidAmount : null;
+        busy = false;
+        errEl.classList.add("hidden");
+        if (stage === "thanks") {
+          document.getElementById("tip-thanks-line").textContent = amount == null
+            ? "That goes straight to the journal."
+            : `Your $${amount} goes to the journal directly — only the card processor takes its cut.`;
+        }
+        lastFocus = document.activeElement;
+        overlay.classList.remove("hidden");
+        render();
+        sheet.focus();
+      }
+
+      function close() {
+        overlay.classList.add("hidden");
+        stage = "choose";
+        amount = null;
+        busy = false;
+        errEl.classList.add("hidden");
+        render();
+        // Back to whatever opened this, or the pill itself — a programmatic open (the
+        // Stripe return) leaves activeElement on <body>, which is nowhere to land.
+        const back = lastFocus && lastFocus.isConnected && lastFocus.offsetParent
+          ? lastFocus
+          : document.getElementById("btn-tip");
+        if (back && back.focus) back.focus();
+        lastFocus = null;
+      }
+
+      function select(a) { amount = a; render(); }
+      function goConfirm() { if (amount != null) { stage = "confirm"; render(); } }
+      function goChoose() { stage = "choose"; render(); } // amount retained
+
+      async function submit() {
+        if (busy || amount == null) return;
+        busy = true;
+        errEl.classList.add("hidden");
+        render();
+        try {
+          const data = await api("POST", "/tip", { amount });
+          // Only ever hand the reader off to Stripe. Parsed rather than prefix-matched
+          // so a lookalike host (checkout.stripe.com.example) can't pass.
+          const dest = new URL(data.url, location.origin);
+          if (dest.protocol !== "https:" || !/(^|\.)stripe\.com$/.test(dest.hostname)) {
+            throw new Error("unexpected checkout destination");
+          }
+          location.assign(dest.href);
+        } catch (err) {
+          busy = false;
+          errEl.textContent = err.message || "couldn't reach checkout — try again";
+          errEl.classList.remove("hidden");
+          render();
+        }
+      }
+
+      async function handleReturn(sessionId) {
+        try {
+          const data = await api("GET", "/tip/" + encodeURIComponent(sessionId));
+          if (data.paid) open("thanks", data.amount);
+        } catch (err) {
+          console.error("tip verify:", err);
+        }
+      }
+
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+
+      document.addEventListener("keydown", (e) => {
+        if (!isTipOpen()) return;
+        if (e.key === "Escape") { close(); return; }
+        if (e.key === "Tab") {
+          const f = Array.from(sheet.querySelectorAll("button")).filter(
+            (el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null,
+          );
+          if (!f.length) return;
+          const first = f[0], last = f[f.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+          return;
+        }
+        if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && amountsEl.contains(document.activeElement)) {
+          e.preventDefault();
+          const i = tiers.findIndex((b) => Number(b.dataset.amount) === amount);
+          const step = e.key === "ArrowRight" ? 1 : -1;
+          const n = i < 0 ? (step > 0 ? 0 : tiers.length - 1) : (i + step + tiers.length) % tiers.length;
+          select(Number(tiers[n].dataset.amount));
+          tiers[n].focus();
+        }
+      });
+
+      return { open, close, select, goConfirm, goChoose, submit, handleReturn };
+    })();
 
     // === Init ===
     window.addEventListener("hashchange", route);
@@ -1910,6 +2281,18 @@
     document.getElementById("btn-cancel-compose").addEventListener("click", hideCompose);
     document.getElementById("compose-delete-btn").addEventListener("click", deleteEditingPost);
     document.getElementById("btn-confirm-cancel").addEventListener("click", closeConfirm);
+    if (TIPS_ENABLED === true) document.getElementById("btn-tip").classList.remove("hidden");
+    document.getElementById("btn-tip").addEventListener("click", () => tip.open());
+    document.getElementById("btn-tip-continue").addEventListener("click", tip.goConfirm);
+    document.getElementById("btn-tip-change").addEventListener("click", tip.goChoose);
+    document.getElementById("btn-tip-send").addEventListener("click", tip.submit);
+    document.getElementById("tip-amounts").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-amount]");
+      if (b) tip.select(Number(b.dataset.amount));
+    });
+    document.querySelectorAll("#btn-tip-close, #btn-tip-dismiss, #btn-tip-done").forEach((b) => {
+      b.addEventListener("click", tip.close);
+    });
 
     // === Event delegation for dynamically generated content ===
     document.getElementById("cat-nav").addEventListener("click", (e) => {

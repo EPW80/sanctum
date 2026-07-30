@@ -19,6 +19,23 @@ const PORT = process.env.PORT || 3000;
 const rateMax = (n) => (process.env.NODE_ENV === "test" ? 100000 : n);
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
+// === Tips ===
+// One-time reader tips via Stripe Checkout. The whole feature is off (and the
+// frontend hides its entry point) when no key is configured. Amounts are a fixed
+// whitelist so no arbitrary charge can be requested.
+// Stripe's return links decide where a payer lands after paying, so they must never
+// be built from a client-supplied Host header — that would let anyone mint a genuine
+// Checkout page for this account that hands off to their own site. In production
+// PUBLIC_URL is therefore required, and tips stay off until it is set.
+const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
+const TIP_ORIGIN_OK =
+  !!process.env.PUBLIC_URL || process.env.NODE_ENV !== "production";
+const TIPS_ENABLED = !!STRIPE_SECRET_KEY && TIP_ORIGIN_OK;
+const TIP_AMOUNTS = [1, 3, 5];
+if (STRIPE_SECRET_KEY && !TIP_ORIGIN_OK) {
+  console.warn("Tips disabled: set PUBLIC_URL so Stripe return links can't be forged");
+}
+
 const INDEX_HTML = fs.readFileSync(
   path.join(__dirname, "public", "index.html"),
   "utf-8",
@@ -55,7 +72,8 @@ function serveIndex(req, res) {
   const nonce = crypto.randomBytes(16).toString("base64url");
   const html = INDEX_HTML.replace("<script>", `<script nonce="${nonce}">`)
     .replace('"__CATEGORIES_JSON__"', JSON.stringify(CATEGORIES))
-    .replace('"__REACTIONS_JSON__"', JSON.stringify(REACTIONS));
+    .replace('"__REACTIONS_JSON__"', JSON.stringify(REACTIONS))
+    .replace('"__TIPS_ENABLED__"', String(TIPS_ENABLED));
   res.set(
     "Content-Security-Policy",
     [
@@ -166,6 +184,15 @@ const reactionLimiter = rateLimit({
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
   message: { error: "too many reactions — try again later" },
+});
+
+const tipLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: rateMax(20),
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  message: { error: "too many tip requests — try again later" },
 });
 
 app.use(express.static(path.join(__dirname, "public")));
@@ -829,6 +856,114 @@ app.delete(
 // Auth check endpoint (for admin UI)
 app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
   res.json({ ok: true });
+});
+
+// === Tips ===
+// Talks to Stripe over plain HTTPS (form-encoded, as their API expects) rather than
+// pulling in the SDK — one dependency-free call each way. Card details never reach
+// this server: the reader enters them on Stripe's hosted Checkout page.
+const STRIPE_API = "https://api.stripe.com/v1";
+
+// Where Stripe sends the payer back. Prefers the configured PUBLIC_URL; without one
+// only a local dev host is trusted, so a spoofed Host can never reach a return link.
+// Returns null when nothing trustworthy is available — callers must fail closed.
+function tipBaseUrl(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, "");
+  const host = req.header("host") || "";
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) {
+    return `${req.protocol || "http"}://${host}`;
+  }
+  return null;
+}
+
+async function stripeFetch(path, body) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch(`${STRIPE_API}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
+        ...(body
+          ? { "Content-Type": "application/x-www-form-urlencoded" }
+          : {}),
+      },
+      body: body ? body.toString() : undefined,
+      signal: ctrl.signal,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(
+        (data.error && data.error.message) || `stripe ${res.status}`,
+      );
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Create a Checkout Session for a whitelisted amount and hand back its URL for the
+// browser to navigate to. Success returns to #/tip/thanks with the session id, which
+// the endpoint below verifies before the thank-you sheet is shown.
+app.post("/api/tip", tipLimiter, async (req, res) => {
+  const amount = req.body && req.body.amount;
+  if (!TIP_AMOUNTS.includes(amount)) {
+    return res.status(400).json({ error: "invalid amount" });
+  }
+  if (!TIPS_ENABLED) return res.status(503).json({ error: "tips unavailable" });
+  const base = tipBaseUrl(req);
+  if (!base) {
+    console.error(`Tip session refused: untrusted Host "${req.header("host")}" and no PUBLIC_URL`);
+    return res.status(503).json({ error: "tips unavailable" });
+  }
+  try {
+    const session = await stripeFetch(
+      "/checkout/sessions",
+      new URLSearchParams({
+        mode: "payment",
+        submit_type: "donate",
+        // Managed Payments is on by default on newer accounts and would make Stripe
+        // the merchant of record (and demand a product tax code). A tip to a personal
+        // journal wants neither, so opt this request out.
+        "managed_payments[enabled]": "false",
+        // Card only. Keeps Stripe's page to the card fields the design specifies
+        // instead of offering Klarna/BNPL financing on a $3 tip.
+        "payment_method_types[0]": "card",
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": String(amount * 100),
+        "line_items[0][price_data][product_data][name]": "Tip to exxk",
+        success_url: `${base}/#/tip/thanks?s={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${base}/#/`,
+      }),
+    );
+    res.json({ url: session.url });
+  } catch (err) {
+    console.error("Tip session error:", err.message);
+    res.status(502).json({ error: "checkout unavailable" });
+  }
+});
+
+// Verify a returning reader actually paid. Deliberately returns nothing but the
+// outcome and the amount — no customer details, no echo of the session.
+app.get("/api/tip/:sessionId", tipLimiter, async (req, res) => {
+  if (!/^cs_[A-Za-z0-9_]{10,120}$/.test(req.params.sessionId)) {
+    return res.status(400).json({ error: "invalid session id" });
+  }
+  if (!TIPS_ENABLED) return res.status(503).json({ error: "tips unavailable" });
+  try {
+    const session = await stripeFetch(
+      `/checkout/sessions/${req.params.sessionId}`,
+    );
+    res.json({
+      paid: session.payment_status === "paid",
+      amount: (session.amount_total || 0) / 100,
+    });
+  } catch (err) {
+    console.error("Tip verify error:", err.message);
+    res.status(502).json({ error: "verification unavailable" });
+  }
 });
 
 // RSS feed (public). Latest posts as plain-text excerpts linking back to each post.

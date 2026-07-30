@@ -42,7 +42,16 @@ async function createPost(overrides = {}) {
 before(async () => {
   proc = spawn("node", ["server.js"], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: String(PORT), AUTH_TOKEN: TOKEN, MONGODB_URI, NODE_ENV: "test" },
+    // STRIPE_SECRET_KEY is blanked (and dotenv won't override a set var) so the tip
+    // tests exercise the unconfigured path regardless of the developer's .env.
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      AUTH_TOKEN: TOKEN,
+      MONGODB_URI,
+      NODE_ENV: "test",
+      STRIPE_SECRET_KEY: "",
+    },
     stdio: "ignore",
   });
   // Wait for the server + DB to be ready.
@@ -329,4 +338,27 @@ test("tags: validation — too many or too long is 400", async () => {
   assert.equal((await createPost({ title: "x", content: "y", tags: many })).status, 400);
   assert.equal((await createPost({ title: "x", content: "y", tags: ["a".repeat(31)] })).status, 400);
   assert.equal((await createPost({ title: "x", content: "y", tags: "notarray" })).status, 400);
+});
+
+// The test server boots without STRIPE_SECRET_KEY, so these cover the unconfigured
+// path — no Stripe call is ever made.
+test("tip: disabled without a Stripe key", async () => {
+  const res = await api("POST", "/api/tip", { body: { amount: 3 } });
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error, "tips unavailable");
+  assert.equal((await api("GET", "/api/tip/cs_test_1234567890")).status, 503);
+});
+
+test("tip: amount must be whitelisted", async () => {
+  for (const amount of [7, -1, 0, 3.5, "3", null]) {
+    const res = await api("POST", "/api/tip", { body: { amount } });
+    assert.equal(res.status, 400, `amount ${JSON.stringify(amount)} should be rejected`);
+    assert.equal((await res.json()).error, "invalid amount");
+  }
+  assert.equal((await api("POST", "/api/tip", { body: {} })).status, 400);
+});
+
+test("tip: malformed session id is 400", async () => {
+  assert.equal((await api("GET", "/api/tip/not-a-session")).status, 400);
+  assert.equal((await api("GET", "/api/tip/cs_short")).status, 400);
 });
