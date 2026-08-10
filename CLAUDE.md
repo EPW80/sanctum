@@ -1,6 +1,11 @@
-# exxk sanctum
+# sanctum
 
 Public content board / personal posting platform. Single-file HTML frontend with Node.js/Express + MongoDB backend.
+
+## Naming
+
+- The product is **sanctum** (lowercase). The former name "exxk" is retired — never reintroduce it in UI, copy, comments, or identifiers.
+- Use `sanctum` in all user-visible text: page `<title>`, RSS feed title, header `<h1>`, footer, body copy.
 
 ## Stack
 
@@ -59,6 +64,21 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 - All user content rendered via `escHtml()` for XSS safety — never inject raw user content.
 - Confirm dialogs required before any destructive action (delete post).
 - The compose form handles both create and edit flows via `state.editingId`.
+
+## Storage Keys
+
+All browser storage keys are namespaced `sanctum_*`:
+
+- `localStorage.sanctum_theme` — `light` / `dark`
+- `localStorage.sanctum_sun` — sun mode on
+- `localStorage.sanctum_sun_prev` — theme to restore when sun mode is turned off
+- `localStorage.sanctum_drizzle` — drizzle settings override (JSON)
+- `localStorage.sanctum_react_<postId>_<type>` — per-post reaction flags
+- `sessionStorage.sanctum_admin_token` — admin session token
+
+IMPORTANT: `public/index.html` runs a one-time, idempotent `exxk_*` → `sanctum_*` migration at the top of its main script. Do not remove it as part of unrelated work.
+
+When renaming a storage key, always ship a migration — never drop user state.
 
 ## Don't / Do
 

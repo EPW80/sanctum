@@ -933,7 +933,7 @@ app.post("/api/tip", tipLimiter, async (req, res) => {
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": "usd",
         "line_items[0][price_data][unit_amount]": String(amount * 100),
-        "line_items[0][price_data][product_data][name]": "Tip to exxk",
+        "line_items[0][price_data][product_data][name]": "Tip to sanctum",
         success_url: `${base}/#/tip/thanks?s={CHECKOUT_SESSION_ID}`,
         cancel_url: `${base}/#/`,
       }),
@@ -1000,7 +1000,7 @@ app.get(["/feed.xml", "/rss", "/feed"], async (req, res) => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>exxk sanctum</title>
+    <title>sanctum</title>
     <link>${xmlEsc(base)}</link>
     <atom:link href="${xmlEsc(base + "/feed.xml")}" rel="self" type="application/rss+xml" />
     <description>Public content board</description>

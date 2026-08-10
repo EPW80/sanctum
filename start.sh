@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# start.sh — launch exxk sanctum
+# start.sh — launch sanctum
 #
 # Ensures dependencies are installed and a .env exists, then starts the server.
 # Usage:

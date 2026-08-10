@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>exxk</title>
+    <title>sanctum</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="alternate" type="application/rss+xml" title="exxk sanctum" href="/feed.xml" />
+    <link rel="alternate" type="application/rss+xml" title="sanctum" href="/feed.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -899,7 +899,7 @@
     <div id="board-view">
       <header>
         <div class="container">
-          <h1><a href="#/" id="site-title">exxk</a></h1>
+          <h1><a href="#/" id="site-title">sanctum</a></h1>
           <div class="header-actions">
             <button id="btn-tip" class="tip-pill hidden" aria-haspopup="dialog">
               <span class="tip-coin" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -916,7 +916,7 @@
         <div id="post-list" class="post-list"></div>
         <div id="board-error" class="error-msg hidden"></div>
       </div>
-      <footer><div class="container">exxk</div></footer>
+      <footer><div class="container">sanctum</div></footer>
     </div>
 
     <!-- Single Post View -->
@@ -931,7 +931,7 @@
     <div id="admin-view" class="hidden">
       <header>
         <div class="container">
-          <h1><a href="#/">exxk</a></h1>
+          <h1><a href="#/">sanctum</a></h1>
           <div class="header-actions">
             <button id="btn-sun-admin" class="icon-btn" title="Sun mode" aria-label="Toggle sun mode" aria-pressed="false">☀</button>
             <button id="btn-theme-admin" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">☽</button>
@@ -1025,7 +1025,7 @@
         <!-- Stage 1: choose amount -->
         <div id="tip-stage-choose">
           <h2 class="tip-title">Leave a little sun</h2>
-          <p class="tip-body">exxk is free to read and stays that way. If something here was worth your morning, you can put a coin in the jar.</p>
+          <p class="tip-body">sanctum is free to read and stays that way. If something here was worth your morning, you can put a coin in the jar.</p>
           <div class="tip-amounts" id="tip-amounts" role="radiogroup" aria-label="Tip amount">
             <button type="button" role="radio" aria-checked="false" data-amount="1">$1</button>
             <button type="button" role="radio" aria-checked="false" data-amount="3">$3</button>
@@ -1040,7 +1040,7 @@
         <div id="tip-stage-confirm" class="hidden">
           <h2 class="tip-title">Confirm your tip</h2>
           <div class="tip-sum">
-            <span class="tip-sum-label">Tip to exxk</span>
+            <span class="tip-sum-label">Tip to sanctum</span>
             <span class="tip-sum-right">
               <span class="tip-amount" id="tip-sum-amount"></span>
               <button class="tip-change" id="btn-tip-change">change</button>
@@ -1065,9 +1065,26 @@
     </div>
 
     <script>
+    // === Storage namespace migration (exxk_* → sanctum_*) ===
+    // One-time and idempotent; runs before any key is read. Do not remove as part
+    // of unrelated work — dropping it resets returning readers' theme, sun mode,
+    // and reaction flags, and signs out live admin sessions.
+    (function migrateStorageKeys() {
+      for (const store of [localStorage, sessionStorage]) {
+        try {
+          for (const key of Object.keys(store)) {
+            if (!key.startsWith("exxk_")) continue;
+            const next = "sanctum_" + key.slice(5);
+            if (store.getItem(next) === null) store.setItem(next, store.getItem(key));
+            store.removeItem(key);
+          }
+        } catch (e) { /* storage unavailable */ }
+      }
+    })();
+
     // === State ===
     const state = { category: null, q: "", tag: null, posts: [], hasMore: false, nextCursor: null, loadingMore: false, editingId: null, pendingMedia: [] };
-    let adminToken = sessionStorage.getItem("exxk_admin_token") || null;
+    let adminToken = sessionStorage.getItem("sanctum_admin_token") || null;
 
     // === Session Timeout (30 min inactivity) ===
     const SESSION_MS = 30 * 60 * 1000;
@@ -1075,7 +1092,7 @@
     function resetSessionTimer() {
       clearTimeout(sessionTimer);
       if (adminToken) sessionTimer = setTimeout(() => {
-        adminToken = null; sessionStorage.removeItem("exxk_admin_token"); location.hash = "#/";
+        adminToken = null; sessionStorage.removeItem("sanctum_admin_token"); location.hash = "#/";
       }, SESSION_MS);
     }
     document.addEventListener("click", resetSessionTimer);
@@ -1083,15 +1100,15 @@
 
     // === Theme ===
     (function initTheme() {
-      const saved = localStorage.getItem("exxk_theme");
+      const saved = localStorage.getItem("sanctum_theme");
       if (saved) document.documentElement.setAttribute("data-theme", saved);
     })();
 
     function toggleTheme() {
-      if (sunOn) { sun.stop(); sunOn = false; localStorage.removeItem("exxk_sun"); setSunButtons(); }
+      if (sunOn) { sun.stop(); sunOn = false; localStorage.removeItem("sanctum_sun"); setSunButtons(); }
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem("exxk_theme", next);
+      localStorage.setItem("sanctum_theme", next);
       drizzle.setTheme(next);
     }
 
@@ -1234,7 +1251,7 @@
       try {
         const data = await api("POST", `/posts/${postId}/react`, { type });
         countEl.textContent = String((data.reactions && data.reactions[type]) || prev + 1);
-        localStorage.setItem(`exxk_react_${postId}_${type}`, "1");
+        localStorage.setItem(`sanctum_react_${postId}_${type}`, "1");
       } catch (err) {
         console.error("react:", err);
         countEl.textContent = String(prev);
@@ -1399,7 +1416,7 @@
           mediaHtml = `<div class="post-media">${p.media.map(m => mediaTypeHtml(m.type, m.url, "full")).join("")}</div>`;
         }
         const reactionsHtml = REACTIONS.map(r => {
-          const reacted = localStorage.getItem(`exxk_react_${p.postId}_${r.key}`) === "1";
+          const reacted = localStorage.getItem(`sanctum_react_${p.postId}_${r.key}`) === "1";
           const count = (p.reactions && p.reactions[r.key]) || 0;
           return `<button type="button" class="react-btn${reacted ? " reacted" : ""}"
             data-type="${escHtml(r.key)}"${reacted ? " disabled" : ""}
@@ -1452,12 +1469,12 @@
       adminToken = token;
       try {
         await api("GET", "/auth/check");
-        sessionStorage.setItem("exxk_admin_token", token);
+        sessionStorage.setItem("sanctum_admin_token", token);
         resetSessionTimer();
         showAdminPanel();
       } catch {
         adminToken = null;
-        sessionStorage.removeItem("exxk_admin_token");
+        sessionStorage.removeItem("sanctum_admin_token");
         errEl.textContent = "invalid token";
         errEl.classList.remove("hidden");
       }
@@ -1467,7 +1484,7 @@
     function adminLogout() {
       clearTimeout(sessionTimer);
       adminToken = null;
-      sessionStorage.removeItem("exxk_admin_token");
+      sessionStorage.removeItem("sanctum_admin_token");
       location.hash = "#/";
     }
 
@@ -1651,7 +1668,7 @@
 
     // === Drizzle ===
     // Ambient rain canvas. Mood/density/tint/splash/mist are driven by `settings`
-    // (overridable via localStorage "exxk_drizzle" or the public set() API);
+    // (overridable via localStorage "sanctum_drizzle" or the public set() API);
     // colors come from CSS vars (--drizzle-tint / --drizzle-bg) per convention.
     const drizzle = (function () {
       const canvas = document.getElementById("drizzle-canvas");
@@ -1664,7 +1681,7 @@
 
       let settings = { mood: "drizzle", density: 1, tint: "#9fb4c7", splash: true, mist: true };
       try {
-        const saved = JSON.parse(localStorage.getItem("exxk_drizzle") || "null");
+        const saved = JSON.parse(localStorage.getItem("sanctum_drizzle") || "null");
         if (saved && typeof saved === "object") Object.assign(settings, saved);
       } catch (e) { /* ignore malformed override */ }
 
@@ -1851,7 +1868,7 @@
       }
 
       function persist() {
-        try { localStorage.setItem("exxk_drizzle", JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+        try { localStorage.setItem("sanctum_drizzle", JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
       }
 
       function start() {
@@ -2076,22 +2093,22 @@
     function toggleSun() {
       if (!sunOn) {
         const prev = document.documentElement.getAttribute("data-theme") || "dark";
-        localStorage.setItem("exxk_sun_prev", prev);
+        localStorage.setItem("sanctum_sun_prev", prev);
         document.documentElement.setAttribute("data-theme", "light");
         document.documentElement.setAttribute("data-sun", "1");
-        localStorage.setItem("exxk_theme", "light");
+        localStorage.setItem("sanctum_theme", "light");
         drizzle.stop();
         sun.start();
         sunOn = true;
-        localStorage.setItem("exxk_sun", "1");
+        localStorage.setItem("sanctum_sun", "1");
       } else {
         sun.stop();
-        const prev = localStorage.getItem("exxk_sun_prev") || "dark";
+        const prev = localStorage.getItem("sanctum_sun_prev") || "dark";
         document.documentElement.setAttribute("data-theme", prev);
         document.documentElement.removeAttribute("data-sun");
-        localStorage.setItem("exxk_theme", prev);
+        localStorage.setItem("sanctum_theme", prev);
         sunOn = false;
-        localStorage.removeItem("exxk_sun");
+        localStorage.removeItem("sanctum_sun");
         drizzle.setTheme(prev);
       }
       setSunButtons();
@@ -2104,7 +2121,7 @@
     });
 
     // Restore persisted sun mode on load (theme was already forced light above).
-    if (localStorage.getItem("exxk_sun")) {
+    if (localStorage.getItem("sanctum_sun")) {
       document.documentElement.setAttribute("data-theme", "light");
       document.documentElement.setAttribute("data-sun", "1");
       drizzle.stop();
