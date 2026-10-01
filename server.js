@@ -33,7 +33,9 @@ const TIP_ORIGIN_OK =
 const TIPS_ENABLED = !!STRIPE_SECRET_KEY && TIP_ORIGIN_OK;
 const TIP_AMOUNTS = [1, 3, 5];
 if (STRIPE_SECRET_KEY && !TIP_ORIGIN_OK) {
-  console.warn("Tips disabled: set PUBLIC_URL so Stripe return links can't be forged");
+  console.warn(
+    "Tips disabled: set PUBLIC_URL so Stripe return links can't be forged",
+  );
 }
 
 const INDEX_HTML = fs.readFileSync(
@@ -126,8 +128,20 @@ app.get("/api/media/:id", async (req, res) => {
         res.set("Content-Range", `bytes */${total}`);
         return res.status(416).end();
       }
-      let start = m[1] === "" ? 0 : parseInt(m[1], 10);
-      let end = m[2] === "" ? total - 1 : parseInt(m[2], 10);
+      let start, end;
+      if (m[1] === "") {
+        // Suffix range: last N bytes. `bytes=-` and `bytes=-0` are unsatisfiable.
+        const n = m[2] === "" ? 0 : parseInt(m[2], 10);
+        if (!(n > 0)) {
+          res.set("Content-Range", `bytes */${total}`);
+          return res.status(416).end();
+        }
+        start = Math.max(0, total - n);
+        end = total - 1;
+      } else {
+        start = parseInt(m[1], 10);
+        end = m[2] === "" ? total - 1 : parseInt(m[2], 10);
+      }
       if (isNaN(start) || isNaN(end)) {
         res.set("Content-Range", `bytes */${total}`);
         return res.status(416).end();
@@ -647,7 +661,7 @@ app.post(
         return res.status(400).json({ error: "invalid reaction type" });
       }
       const post = await Post.findOneAndUpdate(
-        { postId: req.params.id },
+        { postId: req.params.id, ...publicFilter() },
         { $inc: { [`reactions.${type}`]: 1 } },
         { new: true, projection: { reactions: 1, skullCount: 1 } },
       );
@@ -914,7 +928,9 @@ app.post("/api/tip", tipLimiter, async (req, res) => {
   if (!TIPS_ENABLED) return res.status(503).json({ error: "tips unavailable" });
   const base = tipBaseUrl(req);
   if (!base) {
-    console.error(`Tip session refused: untrusted Host "${req.header("host")}" and no PUBLIC_URL`);
+    console.error(
+      `Tip session refused: untrusted Host "${req.header("host")}" and no PUBLIC_URL`,
+    );
     return res.status(503).json({ error: "tips unavailable" });
   }
   try {

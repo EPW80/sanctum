@@ -1536,7 +1536,10 @@
     // === Compose ===
     function showCompose(post) {
       state.editingId = post ? post.postId : null;
-      state.pendingMedia = post && post.media ? [...post.media] : [];
+      // Legacy items have no fileId and carry inline base64 in `url`; re-send it as `data`.
+      state.pendingMedia = post && post.media
+        ? post.media.map(m => !m.fileId && typeof m.url === "string" && m.url.startsWith("data:") ? { id: m.id, type: m.type, data: m.url } : m)
+        : [];
       document.getElementById("compose-title").textContent = post ? "edit post" : "new post";
       document.getElementById("compose-post-title").value = post ? post.title : "";
       document.getElementById("compose-category").value = post ? post.category : "note";
