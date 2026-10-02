@@ -187,6 +187,30 @@ test("media: stored in GridFS and served with correct headers + Range", async ()
   assert.match(ranged.headers.get("content-range"), /^bytes 0-9\/\d+$/);
 });
 
+test("media: suffix range returns the last N bytes; unsatisfiable suffix is 416", async () => {
+  const { post } = await (
+    await createPost({ title: "suffixrange", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
+  ).json();
+  const url = post.media[0].url;
+  const total = (await (await api("GET", url)).arrayBuffer()).byteLength;
+
+  const tail = await fetch(`${BASE}${url}`, { headers: { Range: "bytes=-10" } });
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers.get("content-range"), `bytes ${total - 10}-${total - 1}/${total}`);
+  assert.equal((await tail.arrayBuffer()).byteLength, 10);
+
+  // Suffix longer than the file clamps to the whole file.
+  const big = await fetch(`${BASE}${url}`, { headers: { Range: `bytes=-${total + 100}` } });
+  assert.equal(big.status, 206);
+  assert.equal(big.headers.get("content-range"), `bytes 0-${total - 1}/${total}`);
+
+  for (const r of ["bytes=-0", "bytes=-"]) {
+    const bad = await fetch(`${BASE}${url}`, { headers: { Range: r } });
+    assert.equal(bad.status, 416, r);
+    assert.equal(bad.headers.get("content-range"), `bytes */${total}`);
+  }
+});
+
 test("media: invalid id 400, missing id 404", async () => {
   assert.equal((await api("GET", "/api/media/zzz")).status, 400);
   assert.equal((await api("GET", "/api/media/0123456789abcdef01234567")).status, 404);
@@ -237,6 +261,54 @@ test("react: valid type increments, invalid type 400", async () => {
   assert.equal(reactions.star, 1);
   const bad = await api("POST", `/api/posts/${post.postId}/react`, { body: { type: "nope" } });
   assert.equal(bad.status, 400);
+});
+
+test("react: draft and future-scheduled posts are 404 and not incremented", async () => {
+  const { post: draft } = await (await createPost({ title: "reactdraft", content: "c", status: "draft" })).json();
+  const res = await api("POST", `/api/posts/${draft.postId}/react`, { body: { type: "star" } });
+  assert.equal(res.status, 404);
+
+  const future = new Date(Date.now() + 86400000).toISOString();
+  const { post: sched } = await (await createPost({ title: "reactsched", content: "c", publishAt: future })).json();
+  assert.equal((await api("POST", `/api/posts/${sched.postId}/react`, { body: { type: "star" } })).status, 404);
+
+  // Owner view confirms no reaction was recorded.
+  const { post: seen } = await (await api("GET", `/api/posts/${draft.postId}`, { token: TOKEN })).json();
+  assert.equal(seen.reactions.star || 0, 0);
+});
+
+// === Legacy inline media ===
+test("update: legacy inline media is rejected as-is but migrates when re-sent as data", async () => {
+  const postId = `post_${Date.now()}_leg${Math.floor(Math.random() * 9)}ab`.slice(0, 30);
+  await mongoose.connect(MONGODB_URI);
+  try {
+    await mongoose.connection.collection("posts").insertOne({
+      postId, title: "legacy", category: "note", content: "c",
+      media: [{ id: "old1", type: "image/png", data: PNG }],
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+  } finally {
+    await mongoose.disconnect();
+  }
+
+  const { post: detail } = await (await api("GET", `/api/posts/${postId}`)).json();
+  const item = detail.media[0];
+  assert.equal(item.fileId, undefined);
+  assert.ok(item.url.startsWith("data:"));
+
+  // The raw detail shape (what the editor used to echo back) has neither data nor fileId.
+  const raw = await api("PUT", `/api/posts/${postId}`, {
+    token: TOKEN, body: { media: [{ id: item.id, type: item.type, url: item.url }] },
+  });
+  assert.equal(raw.status, 400);
+
+  // The editor now re-sends the inline URI as `data`; the server migrates it to GridFS.
+  const ok = await api("PUT", `/api/posts/${postId}`, {
+    token: TOKEN, body: { content: "edited", media: [{ id: item.id, type: item.type, data: item.url }] },
+  });
+  assert.equal(ok.status, 200);
+  const { post: after } = await (await api("GET", `/api/posts/${postId}`)).json();
+  assert.match(after.media[0].url, /^\/api\/media\/[a-f0-9]{24}$/);
 });
 
 // === RSS feed ===

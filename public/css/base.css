@@ -1,0 +1,114 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html[data-theme="light"] {
+  --bg: #fafaf8;
+  --bg-surface: #f2f1ee;
+  --ink: #1a1a1a;
+  --ink-dim: #6b6b6b;
+  --accent: #1a1a1a;
+  --accent-soft: #e8e8e6;
+  --border: #e5e5e3;
+  --surface-hover: #eaeae7;
+  --shadow: rgba(0, 0, 0, 0.06);
+  --overlay: rgba(250, 250, 248, 0.85);
+  --error: #c0392b;
+  --success: #27ae60;
+  /* sun mode palette (read by the sun canvas via getComputedStyle) */
+  --sun-sky-top: #fff7e6;
+  --sun-sky-mid: #ffeac6;
+  --sun-sky-bottom: #ffdca8;
+  --sun-core: #fff0c6;
+  --sun-mid: #ffe49a;
+  --sun-warm: #ffce66;
+  --sun-edge: #ffb646;
+  --sun-ray: #ffc96c;
+  --sun-glow: #ffdd96;
+  --sun-tint: #f0b23c;
+  /* tip jar: mostly aliases the palette above; the pixel coin/sun gets its
+     own hues since --accent here means ink, not a colour */
+  --tip-ink: var(--ink);
+  --tip-muted: var(--ink-dim);
+  --tip-faint: #8d8c85;
+  --tip-line: var(--border);
+  --tip-field: var(--bg-surface);
+  --tip-sheet-bg: #fbfaf7;
+  --tip-sheet-border: #e0ddd4;
+  --tip-sheet-shadow: 0 34px 90px -34px rgba(27, 27, 25, 0.35);
+  --tip-overlay: rgba(27, 27, 25, 0.3);
+  --tip-coin: #6f8398;
+  --tip-coin-2: #93a6b8;
+  --tip-coin-3: #dbe4ec;
+  --tip-coin-soft: #a8b8c6;
+}
+html[data-theme="dark"] {
+  --bg: #111111;
+  --bg-surface: #1a1a1a;
+  --ink: #e5e5e3;
+  --ink-dim: #888888;
+  --accent: #e5e5e3;
+  --accent-soft: #2a2a2a;
+  --border: #2a2a2a;
+  --surface-hover: #242424;
+  --drizzle-tint: #9fb4c7;
+  --drizzle-bg: var(--bg);
+  --shadow: rgba(0, 0, 0, 0.3);
+  --overlay: rgba(17, 17, 17, 0.85);
+  --error: #e74c3c;
+  --success: #2ecc71;
+  --tip-ink: var(--ink);
+  --tip-muted: var(--ink-dim);
+  --tip-faint: #6b6b6b;
+  --tip-line: var(--border);
+  --tip-field: var(--bg-surface);
+  --tip-sheet-bg: #191919;
+  --tip-sheet-border: #303030;
+  --tip-sheet-shadow: 0 34px 90px -30px rgba(0, 0, 0, 0.85);
+  --tip-overlay: rgba(0, 0, 0, 0.58);
+  --tip-coin: #9fb4c7;
+  --tip-coin-2: #7d93a8;
+  --tip-coin-3: #dfe9f1;
+  --tip-coin-soft: #6d8296;
+}
+/* Sun mode runs on the light palette with a warm sky painted behind it, so the
+   tip sheet gets warm tokens of its own. Scoped to --tip-* on purpose: the rest
+   of the app is untouched. */
+html[data-sun="1"] {
+  --tip-ink: #3a2a18;
+  --tip-muted: #8a6f52;
+  --tip-faint: #a08a6d;
+  --tip-line: rgba(120, 80, 40, 0.18);
+  --tip-field: rgba(255, 255, 255, 0.55);
+  --tip-sheet-bg: #fffaf3;
+  --tip-sheet-border: rgba(255, 255, 255, 0.85);
+  --tip-sheet-shadow: 0 34px 90px -34px rgba(120, 70, 20, 0.6);
+  --tip-overlay: rgba(58, 42, 24, 0.3);
+  --tip-coin: #f0b23c;
+  --tip-coin-2: #ffce66;
+  --tip-coin-3: #fff0c6;
+  --tip-coin-soft: #ffd189;
+}
+
+html, body { transition: background-color 0.3s ease, color 0.3s ease; }
+
+body {
+  font-family: "Manrope", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+  line-height: 1.65;
+  font-size: 15px;
+}
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+.container { max-width: 640px; margin: 0 auto; padding: 0 20px; }
+.display-font, h1, h2, .post-title, .empty-msg {
+  font-family: "Newsreader", serif;
+  font-weight: 600;
+}
+
+/* === Footer === */
+footer {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--ink-dim);
+  font-size: 0.75rem;
+}
