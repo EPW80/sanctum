@@ -1,0 +1,89 @@
+# sanctum
+
+A public content board and personal posting platform. Anyone can read; only the owner can publish. The frontend is zero-dependency vanilla JS (native ES modules and plain CSS, no build step) served by a Node.js/Express + MongoDB backend.
+
+## Features
+
+- Public board with category filters and individual post pages
+- Admin panel (`#/admin`) for creating, editing, and deleting posts
+- Media uploads (images, audio, etc.) stored in MongoDB GridFS
+- Per-post reactions, view counts, tags, and scheduled publishing
+- Tip jar via Stripe Checkout
+- RSS feed at `/feed.xml`
+- Light/dark themes, plus an ambient drizzle and sun mode
+
+Categories: thought, reflection, poem, story, lyric, sketch, sound, note.
+
+## Requirements
+
+- Node.js (ES modules; the built-in test runner is used)
+- A running MongoDB instance
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env   # or create .env by hand, see below
+npm run dev            # nodemon, or: npm start
+```
+
+Then open http://localhost:3001.
+
+### Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | MongoDB connection string, e.g. `mongodb://localhost:27017/sanctum` |
+| `PORT` | HTTP port (default in local `.env`: `3001`) |
+| `AUTH_TOKEN` | Admin bearer token, compared in constant time |
+| `CORS_ORIGIN` | Allowed CORS origin, e.g. `http://localhost:3001` |
+| `PUBLIC_URL` | Public base URL of the site |
+| `STRIPE_SECRET_KEY` | Stripe secret key for the tip jar. Use a `sk_test_` key locally |
+| `NODE_ENV` | `production` in deployment |
+
+Keep real secrets out of version control. Production values live in Railway.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Run the server |
+| `npm run dev` | Run with nodemon |
+| `npm test` | Run the test suite (needs a local mongod) |
+| `npm run migrate:media` | Move legacy inline base64 media into GridFS |
+
+## API
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| GET | `/api/posts` | no | List posts (media data stripped) |
+| GET | `/api/posts/:id` | no | Get a single post |
+| POST | `/api/posts` | yes | Create a post |
+| PUT | `/api/posts/:id` | yes | Update a post |
+| DELETE | `/api/posts/:id` | yes | Delete a post |
+| GET | `/api/media/:id` | no | Stream media from GridFS |
+| GET | `/api/auth/check` | yes | Verify the admin token |
+| POST | `/api/tip` | no | Create a Stripe tip checkout session |
+| GET | `/api/tip/:sessionId` | no | Look up a tip session |
+| GET | `/feed.xml` | no | RSS feed (also `/rss`, `/feed`) |
+| GET | `/health` | no | Health check |
+
+Authenticated requests send `Authorization: Bearer <AUTH_TOKEN>`.
+
+## Project layout
+
+```text
+public/index.html   markup for the views and dialogs
+public/css/         base (tokens, themes), board, post, admin, dialogs, ambient
+public/js/          ES modules, entry point main.js
+server.js           Express API and static file server
+scripts/            maintenance scripts (media migration)
+test/               tests, including frontend unit tests
+docs/               notes and the frontend smoke checklist
+```
+
+See [CLAUDE.md](CLAUDE.md) for architecture details and conventions, and [docs/frontend-smoke-checklist.md](docs/frontend-smoke-checklist.md) for manual checks after structural frontend changes.
+
+## Deployment
+
+Configured for Railway (`railway.toml`, `nixpacks.toml`, `start.sh`).

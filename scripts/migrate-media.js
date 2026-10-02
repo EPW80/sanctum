@@ -18,7 +18,9 @@ async function main() {
     const buf = Buffer.from(m[2], "base64");
     const fileId = new mongoose.Types.ObjectId();
     return new Promise((resolve, reject) => {
-      const ws = bucket.openUploadStreamWithId(fileId, fileId.toString(), { contentType: mime });
+      const ws = bucket.openUploadStreamWithId(fileId, fileId.toString(), {
+        contentType: mime,
+      });
       ws.on("error", reject);
       ws.on("finish", () => resolve({ fileId, type: mime, size: buf.length }));
       ws.end(buf);
@@ -36,7 +38,12 @@ async function main() {
     for (const m of media) {
       if (typeof m.data === "string" && !m.fileId) {
         const stored = await storeDataUri(m.data);
-        newMedia.push({ id: m.id, type: stored.type, fileId: stored.fileId, size: stored.size });
+        newMedia.push({
+          id: m.id,
+          type: stored.type,
+          fileId: stored.fileId,
+          size: stored.size,
+        });
         fileCount++;
         changed = true;
       } else {
@@ -52,7 +59,9 @@ async function main() {
       console.log(`migrated ${post.postId}: ${media.length} item(s)`);
     }
   }
-  console.log(`Done. ${postCount} post(s), ${fileCount} file(s) moved to GridFS.`);
+  console.log(
+    `Done. ${postCount} post(s), ${fileCount} file(s) moved to GridFS.`,
+  );
   await mongoose.disconnect();
 }
 
