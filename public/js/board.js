@@ -2,7 +2,7 @@ import { state } from "./state.js";
 import { api } from "./api.js";
 import { CATEGORIES } from "./config.js";
 import { boardHash } from "./board-params.js";
-import { escHtml, formatDate, mediaTypeHtml } from "./utils.js";
+import { escHtml, escAttr, formatDate, mediaTypeHtml } from "./utils.js";
 import { stripMarkdown } from "./markdown.js";
 
 // === Board ===
@@ -13,7 +13,7 @@ function renderCategoryNav() {
   ];
   CATEGORIES.forEach((c) => {
     pills.push(
-      `<button class="cat-pill${state.category === c ? " active" : ""}" data-cat="${escHtml(c)}">${escHtml(c)}</button>`,
+      `<button class="cat-pill${state.category === c ? " active" : ""}" data-cat="${escAttr(c)}">${escHtml(c)}</button>`,
     );
   });
   nav.innerHTML = pills.join("");
@@ -94,7 +94,7 @@ function renderPostList() {
               .map((t) => `<span class="tag-chip">#${escHtml(t)}</span>`)
               .join("")}</div>`
           : "";
-      return `<a class="post-card" href="#/post/${escHtml(p.postId)}">
+      return `<a class="post-card" href="#/post/${escAttr(p.postId)}">
     <div class="post-meta">
       <span class="cat-badge">${escHtml(p.category)}</span>
       <span>${formatDate(p.createdAt)}</span>

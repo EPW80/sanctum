@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { REACTIONS } from "./config.js";
-import { escHtml, formatDate, formatDateTime, postPublishState, readingTime, mediaTypeHtml } from "./utils.js";
+import { escHtml, escAttr, formatDate, formatDateTime, postPublishState, readingTime, mediaTypeHtml } from "./utils.js";
 import { renderMarkdown } from "./markdown.js";
 
 // === Single Post ===
@@ -40,8 +40,8 @@ export async function loadPost(id) {
         "1";
       const count = (p.reactions && p.reactions[r.key]) || 0;
       return `<button type="button" class="react-btn${reacted ? " reacted" : ""}"
-      data-type="${escHtml(r.key)}"${reacted ? " disabled" : ""}
-      aria-label="${escHtml(r.label)}" title="${escHtml(r.label)}">
+      data-type="${escAttr(r.key)}"${reacted ? " disabled" : ""}
+      aria-label="${escAttr(r.label)}" title="${escAttr(r.label)}">
       <span class="react-icon">${escHtml(r.glyph)}</span>
       <span class="react-count">${escHtml(String(count))}</span>
     </button>`;
