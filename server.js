@@ -71,16 +71,19 @@ app.use((req, res, next) => {
 });
 
 function serveIndex(req, res) {
-  const nonce = crypto.randomBytes(16).toString("base64url");
-  const html = INDEX_HTML.replace("<script>", `<script nonce="${nonce}">`)
-    .replace('"__CATEGORIES_JSON__"', JSON.stringify(CATEGORIES))
-    .replace('"__REACTIONS_JSON__"', JSON.stringify(REACTIONS))
-    .replace('"__TIPS_ENABLED__"', String(TIPS_ENABLED));
+  // Config rides in an application/json block, which never executes, so the page
+  // needs no inline-script nonce. "<" is escaped so content can't close the tag.
+  const config = JSON.stringify({
+    categories: CATEGORIES,
+    reactions: REACTIONS,
+    tipsEnabled: TIPS_ENABLED,
+  }).replace(/</g, "\\u003c");
+  const html = INDEX_HTML.replace("__SANCTUM_CONFIG__", () => config);
   res.set(
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      `script-src 'self' 'nonce-${nonce}'`,
+      "script-src 'self'",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src https://fonts.gstatic.com",
       "img-src 'self' data:",
@@ -1035,7 +1038,13 @@ ${items}
 });
 
 // Fallback: serve index.html (via serveIndex so nonce + categories injection apply to deep links)
-app.get("*", serveIndex);
+app.get("*", (req, res, next) => {
+  // Only app routes get the shell; unknown API paths and asset-like paths (/js/x.js)
+  // must 404 rather than answer 200 with HTML.
+  if (req.path.startsWith("/api/")) return res.status(404).json({ error: "not found" });
+  if (path.extname(req.path)) return res.status(404).type("text/plain").send("not found");
+  serveIndex(req, res, next);
+});
 
 app.listen(PORT, () => {
   console.log(`Sanctum running on http://localhost:${PORT}`);

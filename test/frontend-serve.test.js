@@ -127,9 +127,8 @@ test("every file in public/css is served as CSS", async () => {
   }
 });
 
-// Target behavior for Phase 2 (catch-all must not answer missing assets with HTML).
-// Marked todo so it reports without failing until that change lands; drop `todo` then.
-test("missing /js and /css files return 404, not the HTML shell", { todo: "Phase 2" }, async () => {
+// The catch-all must not answer missing assets with the HTML shell.
+test("missing /js and /css files return 404, not the HTML shell", async () => {
   for (const p of ["/js/nope.js", "/css/nope.css"]) {
     const res = await fetch(`${BASE}${p}`);
     assert.equal(res.status, 404, p);
@@ -137,8 +136,7 @@ test("missing /js and /css files return 404, not the HTML shell", { todo: "Phase
   }
 });
 
-// Same catch-all issue today: unknown /api paths currently get the HTML shell with 200.
-test("unknown /api routes do not fall through to the HTML shell", { todo: "Phase 2" }, async () => {
+test("unknown /api routes do not fall through to the HTML shell", async () => {
   const res = await fetch(`${BASE}/api/does-not-exist`);
   assert.notEqual(res.status, 200);
   assert.doesNotMatch(res.headers.get("content-type") || "", /text\/html/);
