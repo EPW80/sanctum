@@ -1,0 +1,50 @@
+import { state } from "./state.js";
+import { getToken } from "./auth.js";
+import { parseBoardParams } from "./board-params.js";
+import { loadBoard } from "./board.js";
+import { loadPost } from "./post.js";
+import { showAdminPanel } from "./admin.js";
+import { tip } from "./tip.js";
+
+// === Router ===
+// The board filter state lives in the URL hash; see board-params.js.
+export function route() {
+  const hash = location.hash || "#/";
+  const views = ["board-view", "post-view", "admin-view"];
+  views.forEach((v) =>
+    document.getElementById(v).classList.add("hidden"),
+  );
+
+  if (hash.startsWith("#/post/")) {
+    document.getElementById("post-view").classList.remove("hidden");
+    loadPost(hash.slice(7));
+  } else if (hash.startsWith("#/admin")) {
+    document.getElementById("admin-view").classList.remove("hidden");
+    if (getToken()) {
+      showAdminPanel();
+    } else {
+      document.getElementById("admin-login").classList.remove("hidden");
+      document.getElementById("admin-panel").classList.add("hidden");
+    }
+  } else {
+    document.getElementById("board-view").classList.remove("hidden");
+    // Returning from Stripe Checkout: verify the session, then scrub its id from
+    // the URL (replaceState, so this doesn't re-enter the router).
+    if (hash.startsWith("#/tip/thanks")) {
+      const qi = hash.indexOf("?");
+      const sid =
+        (qi >= 0
+          ? new URLSearchParams(hash.slice(qi + 1)).get("s")
+          : null) || new URLSearchParams(location.search).get("s");
+      history.replaceState(null, "", location.pathname + "#/");
+      if (sid) tip.handleReturn(sid);
+    }
+    const { q, category, tag } = parseBoardParams(hash);
+    state.category = category;
+    state.q = q;
+    state.tag = tag;
+    const input = document.getElementById("search-input");
+    if (input.value !== q) input.value = q; // don't disrupt the caret while typing
+    loadBoard();
+  }
+}
