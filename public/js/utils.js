@@ -1,0 +1,67 @@
+// === Utils ===
+// Pure equivalent of setting textContent and reading innerHTML: escapes & < > and
+// U+00A0 only. Quotes are NOT escaped, so don't use this in unquoted attributes.
+export function escHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\u00a0/g, "&nbsp;");
+}
+
+// For values placed inside a quoted HTML attribute: escHtml plus both quote
+// characters, so a value can never close the attribute and inject another.
+export function escAttr(s) {
+  return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+export const formatDate = (ts) =>
+  new Date(ts).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+export const formatDateTime = (ts) =>
+  new Date(ts).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+// Derived publishing state. A post is a draft, scheduled (published with a future
+// publishAt), or published. Missing status (legacy posts) reads as published.
+export function postPublishState(p) {
+  if (p.status === "draft") return "draft";
+  if (p.publishAt && new Date(p.publishAt) > new Date())
+    return "scheduled";
+  return "published";
+}
+export function toLocalDatetimeValue(iso) {
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+export const genId = (prefix) =>
+  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+export function readingTime(text) {
+  const words = (text || "").trim().split(/\s+/).filter(Boolean).length;
+  return `${Math.max(1, Math.round(words / 200))} min read`;
+}
+
+export function mediaTypeHtml(type, src, context) {
+  if (!type) return "";
+  const full = context === "full";
+  if (type.startsWith("image/"))
+    return `<img src="${escAttr(src)}" alt=""${context === "thumb" ? ' class="post-thumb" loading="lazy"' : ""} />`;
+  if (type.startsWith("audio/"))
+    return full
+      ? `<audio controls src="${escAttr(src)}"></audio>`
+      : `<div class="media-type-icon">♪</div>`;
+  if (type.startsWith("video/"))
+    return full
+      ? `<video controls preload="metadata" src="${escAttr(src)}"></video>`
+      : `<div class="media-type-icon">▶</div>`;
+  return "";
+}

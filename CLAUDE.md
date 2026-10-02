@@ -1,6 +1,6 @@
 # sanctum
 
-Public content board / personal posting platform. Single-file HTML frontend with Node.js/Express + MongoDB backend.
+Public content board / personal posting platform. Zero-dependency vanilla JS frontend (native ES modules + plain CSS, no build step) with Node.js/Express + MongoDB backend.
 
 ## Naming
 
@@ -9,24 +9,33 @@ Public content board / personal posting platform. Single-file HTML frontend with
 
 ## Stack
 
-- **Frontend:** `public/index.html` (HTML + CSS + vanilla JS, single file)
+- **Frontend:** `public/index.html` (markup), `public/css/*.css` (styles), `public/js/*.js` (ES modules, entry `main.js`)
 - **Backend:** `server.js` (Express + Mongoose)
 - **Fonts:** Newsreader (display/headlines), Manrope (body/UI) via Google Fonts
 - **Auth:** Bearer token via `AUTH_TOKEN` env var (timing-safe comparison)
-- **Storage:** MongoDB. Media stored as base64 data URIs inline on post documents.
+- **Storage:** MongoDB. Media bytes live in GridFS (`/api/media/:id`); posts keep a `{ fileId }` reference. Legacy posts may still carry inline base64 data URIs until backfilled (`npm run migrate:media`).
 
 ## Architecture
 
 ```text
-public/index.html   — frontend (CSS + HTML + vanilla JS)
+public/index.html   — markup for the 3 views + dialogs, #sanctum-config JSON block, <script type="module">
+public/css/         — base (tokens, themes), board, post, admin, dialogs, ambient (drizzle + sun)
+public/js/          — ES modules (see below); package.json {"type":"module"} lets Node tests import them
 server.js           — Express API + static file server (serves public/ only)
 package.json        — dependencies (express, mongoose, cors, dotenv, express-rate-limit)
 .env                — MONGODB_URI, PORT, AUTH_TOKEN
 
-Frontend (hash-based routing):
-├── CSS: light/dark theme via CSS variables on html[data-theme]
-├── HTML: 3 views — board (#/), single post (#/post/:id), admin (#/admin)
-└── JS: theme init → utils → API layer → router → board/post/admin rendering → compose/media → confirm dialog
+Frontend modules (public/js), imports only point down this list — no cycles:
+├── main.js               entry: imports, hashchange → route(), calls each init*()
+├── router.js             route(): shows a view, calls its loader
+├── board.js post.js admin.js compose.js tip.js   views (each owns its listeners via init*())
+├── drizzle.js sun.js     ambient canvases; sun.js also owns sun mode (isSunOn/toggleSun)
+├── theme.js theme-init.js confirm.js
+├── board-params.js       parseBoardParams / boardHash (hash <-> filter state)
+├── api.js auth.js        fetch wrapper; admin token + 30-min session timer
+├── markdown.js utils.js  pure helpers (escHtml, dates, publish state, renderMarkdown)
+├── config.js state.js    server-injected config; shared mutable board/editor state
+└── storage-migration.js  exxk_* → sanctum_* (side-effect module)
 
 API endpoints:
 ├── GET    /api/posts             — list posts (public, strips media data)
@@ -37,7 +46,7 @@ API endpoints:
 └── GET    /api/auth/check        — verify token (auth required)
 ```
 
-**Data model:** Each post has `postId, title, category, content, media[{id,type,data}], createdAt, updatedAt`. Media stored inline on the post document (max 10 items). Post IDs are `post_<timestamp>_<random>`.
+**Data model:** Each post has `postId, title, category, content, media[{id,type,fileId}], createdAt, updatedAt` (plus status/publishAt/tags). Max 10 media items; legacy items may carry `data` inline. Post IDs are `post_<timestamp>_<random>`.
 
 **Auth flow:** Admin enters token at `#/admin` → stored in `sessionStorage` → sent as `Authorization: Bearer <token>` header on write requests → server validates with timing-safe comparison against `AUTH_TOKEN` env var.
 
@@ -58,9 +67,10 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 
 ## Key Conventions
 
-- IMPORTANT: This is a single-file app. All CSS, HTML, and JS live in `public/index.html`. Don't split into separate files.
+- IMPORTANT: No build step and no bundler. CSS lives in `public/css`, JS in `public/js` as native ES modules. Keep modules small (aim < 300 lines), keep imports acyclic (views never import the router; leaf modules like `utils`/`markdown`/`board-params` must not touch the DOM at import time), and keep `index.html` to markup.
+- Server config reaches the client only through the `#sanctum-config` JSON block that `serveIndex` fills in. There is no inline script, so the CSP is `script-src 'self'` — don't add one.
 - All visual styling uses CSS custom properties (`--bg`, `--ink`, `--accent`, etc.). Both themes override the same variables.
-- Media files are stored as base64 data URIs on post documents. Max 12MB per file, max 10 per post.
+- Uploads are sent as base64 data URIs, then stored in GridFS by the server. Max 12MB per file, max 10 per post.
 - All user content rendered via `escHtml()` for XSS safety — never inject raw user content.
 - Confirm dialogs required before any destructive action (delete post).
 - The compose form handles both create and edit flows via `state.editingId`.
@@ -76,7 +86,7 @@ All browser storage keys are namespaced `sanctum_*`:
 - `localStorage.sanctum_react_<postId>_<type>` — per-post reaction flags
 - `sessionStorage.sanctum_admin_token` — admin session token
 
-IMPORTANT: `public/index.html` runs a one-time, idempotent `exxk_*` → `sanctum_*` migration at the top of its main script. Do not remove it as part of unrelated work.
+IMPORTANT: `public/js/storage-migration.js` runs a one-time, idempotent `exxk_*` → `sanctum_*` migration. `main.js` must import it FIRST (modules that read storage at load also import it). Do not remove it as part of unrelated work.
 
 When renaming a storage key, always ship a migration — never drop user state.
 
@@ -85,5 +95,6 @@ When renaming a storage key, always ship a migration — never drop user state.
 - Don't add external JS libraries — keep it zero-dependency vanilla JS.
 - Don't store sensitive data in localStorage (only theme preference). Token goes in sessionStorage.
 - Don't use `innerHTML` with unsanitized user input — always use `escHtml()`.
-- Do keep the file under 1000 lines. If approaching that, refactor for conciseness rather than splitting files.
+- Do keep JS modules small and single-purpose (target under ~300 lines; `drizzle.js` is the known exception). Split by responsibility when one grows past that.
 - Do test both light and dark themes when changing any colors or UI elements.
+- Do add unit tests (`test/frontend-units.test.js`) when changing the pure helpers, and run `docs/frontend-smoke-checklist.md` after structural frontend changes. `npm test` needs a local mongod.
