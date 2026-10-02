@@ -23,6 +23,25 @@ describe("escHtml", () => {
   });
 });
 
+describe("escAttr", () => {
+  test("escapes quotes in addition to escHtml", () => {
+    assert.equal(utils.escAttr(`a"b'c<d>&`), "a&quot;b&#39;c&lt;d&gt;&amp;");
+  });
+  test("a value cannot close the attribute it is placed in", () => {
+    const html = `<a data-x="${utils.escAttr('" onmouseover="alert(1)')}">`;
+    assert.equal((html.match(/"/g) || []).length, 2, html);
+    assert.doesNotMatch(html, /" onmouseover=/);
+  });
+  test("falsy input becomes empty string", () => {
+    assert.equal(utils.escAttr(undefined), "");
+  });
+  test("mediaTypeHtml keeps a hostile src inside its attribute", () => {
+    const html = utils.mediaTypeHtml("image/png", '/x.png" onerror="alert(1)', "full");
+    assert.doesNotMatch(html, /" onerror=/);
+    assert.equal((html.match(/"/g) || []).length, 4, html); // src="..." alt=""
+  });
+});
+
 describe("renderMarkdown", () => {
   const r = (s) => md.renderMarkdown(s);
 

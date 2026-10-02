@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { setToken, saveSession, clearSession } from "./auth.js";
-import { escHtml, formatDate, formatDateTime, postPublishState } from "./utils.js";
+import { escHtml, escAttr, formatDate, formatDateTime, postPublishState } from "./utils.js";
 import { initCompose, hideCompose, editPost, confirmDeletePost } from "./compose.js";
 
 // === Admin Auth ===
@@ -68,8 +68,8 @@ function renderAdminPosts(posts) {
       <span>${escHtml(p.category)} · ${formatDate(p.createdAt)}${badge ? " · " : ""}${badge}</span>
     </div>
     <div class="admin-post-actions">
-      <button class="btn btn-sm" data-action="edit" data-postid="${escHtml(p.postId)}">edit</button>
-      <button class="btn btn-sm btn-danger" data-action="delete" data-postid="${escHtml(p.postId)}">delete</button>
+      <button class="btn btn-sm" data-action="edit" data-postid="${escAttr(p.postId)}">edit</button>
+      <button class="btn btn-sm btn-danger" data-action="delete" data-postid="${escAttr(p.postId)}">delete</button>
     </div>
   </div>
 `;

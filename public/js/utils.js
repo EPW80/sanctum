@@ -9,6 +9,12 @@ export function escHtml(s) {
     .replace(/\u00a0/g, "&nbsp;");
 }
 
+// For values placed inside a quoted HTML attribute: escHtml plus both quote
+// characters, so a value can never close the attribute and inject another.
+export function escAttr(s) {
+  return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 export const formatDate = (ts) =>
   new Date(ts).toLocaleDateString("en-US", {
     month: "short",
@@ -48,14 +54,14 @@ export function mediaTypeHtml(type, src, context) {
   if (!type) return "";
   const full = context === "full";
   if (type.startsWith("image/"))
-    return `<img src="${escHtml(src)}" alt=""${context === "thumb" ? ' class="post-thumb" loading="lazy"' : ""} />`;
+    return `<img src="${escAttr(src)}" alt=""${context === "thumb" ? ' class="post-thumb" loading="lazy"' : ""} />`;
   if (type.startsWith("audio/"))
     return full
-      ? `<audio controls src="${escHtml(src)}"></audio>`
+      ? `<audio controls src="${escAttr(src)}"></audio>`
       : `<div class="media-type-icon">♪</div>`;
   if (type.startsWith("video/"))
     return full
-      ? `<video controls preload="metadata" src="${escHtml(src)}"></video>`
+      ? `<video controls preload="metadata" src="${escAttr(src)}"></video>`
       : `<div class="media-type-icon">▶</div>`;
   return "";
 }
