@@ -1,15 +1,13 @@
-import { CATEGORIES } from "./config.js";
-
 // The board's filter state lives in the URL hash (#/?q=…&category=…) so a search
 // or category view is shareable and bookmarkable. These two helpers translate
 // between the hash and { q, category }.
-export function parseBoardParams(hash) {
+export function parseBoardParams(hash, categories) {
   const qi = hash.indexOf("?");
   const sp = new URLSearchParams(qi >= 0 ? hash.slice(qi + 1) : "");
   const category = sp.get("category");
   return {
     q: sp.get("q") || "",
-    category: category && CATEGORIES.includes(category) ? category : null,
+    category: category && categories.includes(category) ? category : null,
     tag: sp.get("tag") || null,
   };
 }

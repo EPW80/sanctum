@@ -1,5 +1,6 @@
 import { state } from "./state.js";
 import { getToken } from "./auth.js";
+import { CATEGORIES } from "./config.js";
 import { parseBoardParams } from "./board-params.js";
 import { loadBoard } from "./board.js";
 import { loadPost } from "./post.js";
@@ -39,7 +40,7 @@ export function route() {
       history.replaceState(null, "", location.pathname + "#/");
       if (sid) tip.handleReturn(sid);
     }
-    const { q, category, tag } = parseBoardParams(hash);
+    const { q, category, tag } = parseBoardParams(hash, CATEGORIES);
     state.category = category;
     state.q = q;
     state.tag = tag;

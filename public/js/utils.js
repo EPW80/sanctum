@@ -1,8 +1,12 @@
 // === Utils ===
+// Pure equivalent of setting textContent and reading innerHTML: escapes & < > and
+// U+00A0 only. Quotes are NOT escaped, so don't use this in unquoted attributes.
 export function escHtml(s) {
-  const d = document.createElement("div");
-  d.textContent = s || "";
-  return d.innerHTML;
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\u00a0/g, "&nbsp;");
 }
 
 export const formatDate = (ts) =>
