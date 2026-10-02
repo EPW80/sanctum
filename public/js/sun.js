@@ -230,6 +230,7 @@ function setSunButtons() {
 // Leave sun mode without touching the theme (the theme toggle then picks a theme).
 export function exitSunMode() {
   sun.stop();
+  document.documentElement.removeAttribute("data-sun");
   sunOn = false;
   localStorage.removeItem("sanctum_sun");
   setSunButtons();
