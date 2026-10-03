@@ -29,7 +29,7 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 ├── main.js               entry: imports, hashchange → route(), calls each init*()
 ├── router.js             route(): shows a view, calls its loader
 ├── board.js post.js admin.js compose.js tip.js   views (each owns its listeners via init*())
-├── drizzle.js sun.js     ambient canvases; sun.js also owns sun mode (isSunOn/toggleSun)
+├── drizzle.js sun.js moon.js   ambient effects; sun.js/moon.js own their modes (isSunOn/toggleSun, isMoonOn/toggleMoon)
 ├── theme.js theme-init.js confirm.js
 ├── board-params.js       parseBoardParams / boardHash (hash <-> filter state)
 ├── api.js auth.js        fetch wrapper; admin token + 30-min session timer
@@ -58,6 +58,7 @@ Clean, minimal, typographic. Neutral palette, generous whitespace, flat cards wi
 
 - Light theme: near-white bg (`#fafaf8`), dark ink (`#1a1a1a`)
 - Dark theme: deep neutral (`#111111` bg, `#e5e5e3` ink)
+- Moon theme: deep navy (`#0d1220` bg, `#ece8da` ink); moon mode is a separate toggle, like sun mode
 - All colors via CSS variables — never hardcode hex in component styles
 - Transitions: 0.2–0.3s ease for interactions
 
@@ -69,7 +70,7 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 
 - IMPORTANT: No build step and no bundler. CSS lives in `public/css`, JS in `public/js` as native ES modules. Keep modules small (aim < 300 lines), keep imports acyclic (views never import the router; leaf modules like `utils`/`markdown`/`board-params` must not touch the DOM at import time), and keep `index.html` to markup.
 - Server config reaches the client only through the `#sanctum-config` JSON block that `serveIndex` fills in. There is no inline script, so the CSP is `script-src 'self'` — don't add one.
-- All visual styling uses CSS custom properties (`--bg`, `--ink`, `--accent`, etc.). Both themes override the same variables.
+- All visual styling uses CSS custom properties (`--bg`, `--ink`, `--accent`, etc.). All themes override the same variables.
 - Uploads are sent as base64 data URIs, then stored in GridFS by the server. Max 12MB per file, max 10 per post.
 - All user content rendered via `escHtml()` for XSS safety — never inject raw user content.
 - Confirm dialogs required before any destructive action (delete post).
@@ -79,9 +80,10 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 
 All browser storage keys are namespaced `sanctum_*`:
 
-- `localStorage.sanctum_theme` — `light` / `dark`
+- `localStorage.sanctum_theme` — `light` / `dark` / `moon`
 - `localStorage.sanctum_sun` — sun mode on
 - `localStorage.sanctum_sun_prev` — theme to restore when sun mode is turned off
+- `localStorage.sanctum_moon_prev` — theme to restore when moon mode is turned off
 - `localStorage.sanctum_drizzle` — drizzle settings override (JSON)
 - `localStorage.sanctum_react_<postId>_<type>` — per-post reaction flags
 - `sessionStorage.sanctum_admin_token` — admin session token
