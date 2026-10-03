@@ -378,6 +378,27 @@ function serializePostForDetail(post) {
   };
 }
 
+// Chronological neighbours for the post view's older/newer cards: `prev` is the
+// post written before this one (rendered as "← older"), `next` the one after it
+// ("newer →"). Always the public set — like /api/counts, a token doesn't widen the
+// walk, so drafts and not-yet-due scheduled posts are never linked to. Only the two
+// fields the cards show are projected.
+async function findNeighbours(post) {
+  const projection = "postId title";
+  const [older, newer] = await Promise.all([
+    Post.findOne({ ...publicFilter(), createdAt: { $lt: post.createdAt } })
+      .sort({ createdAt: -1 })
+      .select(projection)
+      .lean(),
+    Post.findOne({ ...publicFilter(), createdAt: { $gt: post.createdAt } })
+      .sort({ createdAt: 1 })
+      .select(projection)
+      .lean(),
+  ]);
+  const brief = (p) => (p ? { postId: p.postId, title: p.title } : null);
+  return { prev: brief(older), next: brief(newer) };
+}
+
 // === RSS Feed Helpers ===
 function xmlEsc(s) {
   return String(s).replace(
@@ -631,6 +652,8 @@ app.get("/api/posts", async (req, res) => {
 // returned to the authed admin (for preview/edit). Counts a view for anonymous readers
 // of visible posts only — skip when an Authorization header is present so the owner's
 // own loads/edits don't inflate it, and never count a non-public post.
+// Responds with the post plus its `prev` / `next` neighbours (see findNeighbours) for
+// the older/newer cards under the article.
 app.get("/api/posts/:id", validatePostId, async (req, res) => {
   try {
     const post = await Post.findOne({ postId: req.params.id });
@@ -645,7 +668,8 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
         { $inc: { viewCount: 1 } },
       );
     }
-    res.json({ post: serializePostForDetail(post) });
+    const { prev, next } = await findNeighbours(post);
+    res.json({ post: serializePostForDetail(post), prev, next });
   } catch (err) {
     console.error("Get post error:", err.message);
     res.status(500).json({ error: "server error" });
