@@ -55,6 +55,13 @@ Keep real secrets out of version control. Production values live in Railway.
 
 For a first browser-test run, install its pinned browser with `npx playwright install chromium`. The UI suite serves deterministic fixture data locally and does not require MongoDB.
 
+Visual snapshot baselines (`test/ui-browser.spec.js-snapshots/*-linux.png`) are Linux/Chromium only, and CI is their source of truth: the `ui` job runs in the `mcr.microsoft.com/playwright:v1.55.0-noble` image, pinned to the `@playwright/test` version. On macOS or Windows the snapshot tests have no baselines and will fail; rely on CI for them. To regenerate after an intended visual change, run the CI workflow manually with **update-snapshots** checked, download the `snapshot-baselines` artifact into `test/ui-browser.spec.js-snapshots/`, and commit it. Locally, the same image gives matching output:
+
+```sh
+docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-noble \
+  sh -c "npm ci && npx playwright test test/ui-browser.spec.js --update-snapshots"
+```
+
 ## API
 
 | Method | Path | Auth | Description |
