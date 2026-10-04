@@ -18,6 +18,9 @@ export function route() {
 
   if (hash.startsWith("#/post/")) {
     document.getElementById("post-view").classList.remove("hidden");
+    // Every post opens at the top — including older/newer jumps and direct loads,
+    // which would otherwise keep the previous post's scroll offset.
+    window.scrollTo(0, 0);
     loadPost(hash.slice(7));
   } else if (hash.startsWith("#/admin")) {
     document.getElementById("admin-view").classList.remove("hidden");

@@ -196,10 +196,28 @@
 
     <!-- Single Post View -->
     <div id="post-view" class="hidden">
-      <div class="container">
-        <button id="btn-post-back" class="post-back">&larr; back</button>
-        <div id="post-content"></div>
+      <!-- Sticky, blurred bar: back to the board on the left, theme on the right -->
+      <div class="post-topbar">
+        <div class="container">
+          <button id="btn-post-back" class="post-back" type="button">
+            <span aria-hidden="true">&larr;</span>
+            <span class="post-back-word">sanctum</span>
+          </button>
+          <div class="post-topbar-actions">
+            <button
+              id="btn-theme-post"
+              class="icon-btn"
+              title="Toggle theme"
+              aria-label="Toggle theme"
+            >
+              ☽
+            </button>
+          </div>
+        </div>
       </div>
+      <article class="container post-article">
+        <div id="post-content"></div>
+      </article>
     </div>
 
     <!-- Admin View -->

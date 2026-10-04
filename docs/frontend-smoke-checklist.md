@@ -23,11 +23,20 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 - [ ] Reloading a filtered URL (`#/?category=…&q=…`) restores the filter
 
 ## Post view
-- [ ] Open a post from the board; markdown renders (bold, links, lists)
-- [ ] Image / audio / video media display and play
-- [ ] Reactions toggle and persist across reload
-- [ ] Direct load of `#/post/<id>` works; bad id shows an error, not a blank page
-- [ ] Back to board works
+- [ ] Sticky top bar; "← board" back button returns to the board, also on a direct
+      `#/post/<id>` load; a bad id shows "post not found", not a blank page
+- [ ] Meta row reads category · date · read time · views, plus "edited" once updated
+- [ ] Markdown renders: headings, bold/italic, links (new tab), lists, blockquotes, code
+- [ ] Images sit in a bare figure; video keeps its native controls
+- [ ] Audio card: round button toggles play/pause, the thin bar tracks position, dragging
+      it seeks, the mono clock shows duration, and a second track stops the first
+- [ ] A track that fails to load disarms its controls instead of hanging
+- [ ] Reaction pills fill on click, the count corrects itself from the server, and the
+      filled state survives a reload; a failed request rolls the pill back
+- [ ] Tag chips route to the board filtered by that tag, with the category filter cleared
+- [ ] Older / newer cards link to the neighbouring public posts and show their titles;
+      the oldest post shows no "older" card, the newest no "newer" card
+- [ ] Admin previewing a draft or future-scheduled post sees the "not publicly visible" banner
 
 ## Admin
 - [ ] `#/admin` shows login; wrong token is rejected; correct token opens panel
