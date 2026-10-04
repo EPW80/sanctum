@@ -64,6 +64,35 @@ export function clockTime(seconds) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
+// Group posts under lowercase month labels ("september 2026"), in the order the
+// months first appear, keeping each group's posts in input order. Pure over the
+// whole list, so re-running it after "load more" appends a page merges new posts
+// into the last heading when they're from the same month (and folds relevance-
+// sorted search results back together too). Posts without a usable createdAt are
+// skipped rather than dropped into a bogus heading.
+export function groupByMonth(posts) {
+  const groups = [];
+  const byKey = new Map();
+  for (const p of posts || []) {
+    const d = new Date(p && p.createdAt);
+    if (isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    let g = byKey.get(key);
+    if (!g) {
+      g = {
+        month: d
+          .toLocaleDateString("en-US", { month: "long", year: "numeric" })
+          .toLowerCase(),
+        posts: [],
+      };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    g.posts.push(p);
+  }
+  return groups;
+}
+
 export function mediaTypeHtml(type, src, context) {
   if (!type) return "";
   const full = context === "full";

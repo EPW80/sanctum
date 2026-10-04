@@ -39,6 +39,7 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 
 API endpoints:
 ├── GET    /api/posts             — list posts (public, strips media data)
+├── GET    /api/counts            — per-category totals of public posts (board tab counts)
 ├── GET    /api/posts/:id         — get single post (public)
 ├── POST   /api/posts             — create post (auth required)
 ├── PUT    /api/posts/:id         — update post (auth required)

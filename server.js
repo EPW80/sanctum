@@ -648,6 +648,28 @@ app.get("/api/posts", async (req, res) => {
   }
 });
 
+// Per-category totals of publicly visible posts, for the board's category tabs.
+// Public like the list endpoint: drafts and not-yet-due scheduled posts never
+// count, and a token doesn't elevate the view.
+app.get("/api/counts", async (req, res) => {
+  try {
+    const rows = await Post.aggregate([
+      { $match: publicFilter() },
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+    ]);
+    const counts = { all: 0 };
+    for (const c of CATEGORIES) counts[c] = 0;
+    for (const { _id, count } of rows) {
+      counts.all += count;
+      if (_id in counts) counts[_id] = count;
+    }
+    res.json({ counts });
+  } catch (err) {
+    console.error("Counts error:", err.message);
+    res.status(500).json({ error: "server error" });
+  }
+});
+
 // Get single post. Drafts and not-yet-due scheduled posts 404 for the public but are
 // returned to the authed admin (for preview/edit). Counts a view for anonymous readers
 // of visible posts only — skip when an Authorization header is present so the owner's

@@ -202,3 +202,76 @@ describe("board params", () => {
     assert.deepEqual(params.parseBoardParams(h, cats), { q: "what & why?", category: "poem", tag: "a/b" });
   });
 });
+
+describe("groupByMonth", () => {
+  // Months are 0-based: 8 = september.
+  const p = (y, m, d, extra) => ({
+    postId: `${y}-${m}-${d}`,
+    createdAt: new Date(y, m, d).toISOString(),
+    ...extra,
+  });
+
+  test("empty or missing input yields no groups", () => {
+    assert.deepEqual(utils.groupByMonth([]), []);
+    assert.deepEqual(utils.groupByMonth(undefined), []);
+    assert.deepEqual(utils.groupByMonth(null), []);
+  });
+
+  test("groups posts under lowercase month labels in first-seen order", () => {
+    const groups = utils.groupByMonth([
+      p(2026, 8, 28, { postId: "a" }),
+      p(2026, 8, 1, { postId: "b" }),
+      p(2026, 7, 15, { postId: "c" }),
+    ]);
+    assert.deepEqual(
+      groups.map((g) => g.month),
+      ["september 2026", "august 2026"],
+    );
+    assert.deepEqual(
+      groups[0].posts.map((x) => x.postId),
+      ["a", "b"],
+    );
+    assert.deepEqual(
+      groups[1].posts.map((x) => x.postId),
+      ["c"],
+    );
+  });
+
+  test("a load-more page from the same month joins the last heading", () => {
+    const page1 = [p(2026, 8, 28, { postId: "p1a" }), p(2026, 8, 27, { postId: "p1b" })];
+    const page2 = [p(2026, 8, 26, { postId: "p2a" }), p(2026, 7, 30, { postId: "p2b" })];
+    const groups = utils.groupByMonth(page1.concat(page2));
+    assert.equal(groups.length, 2, "no duplicate september heading");
+    assert.deepEqual(groups[0].posts.map((x) => x.postId), ["p1a", "p1b", "p2a"]);
+    assert.deepEqual(groups[1].posts.map((x) => x.postId), ["p2b"]);
+  });
+
+  test("same-month posts merge into one group even when not adjacent", () => {
+    // Relevance-sorted search results aren't chronological; the heading still appears once.
+    const groups = utils.groupByMonth([
+      p(2026, 8, 20, { postId: "a" }),
+      p(2026, 7, 10, { postId: "b" }),
+      p(2026, 8, 5, { postId: "c" }),
+    ]);
+    assert.equal(groups.length, 2);
+    assert.deepEqual(groups[0].posts.map((x) => x.postId), ["a", "c"]);
+  });
+
+  test("year boundary produces distinct groups", () => {
+    const groups = utils.groupByMonth([p(2026, 11, 31), p(2027, 0, 1)]);
+    assert.deepEqual(
+      groups.map((g) => g.month),
+      ["december 2026", "january 2027"],
+    );
+  });
+
+  test("posts without a usable createdAt are skipped", () => {
+    const groups = utils.groupByMonth([
+      { postId: "none" },
+      { postId: "bad", createdAt: "not a date" },
+      p(2026, 8, 28, { postId: "ok" }),
+    ]);
+    assert.equal(groups.length, 1);
+    assert.deepEqual(groups[0].posts.map((x) => x.postId), ["ok"]);
+  });
+});

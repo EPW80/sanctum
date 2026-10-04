@@ -154,6 +154,26 @@ test("list: filters by category", async () => {
   assert.ok(data.posts.every((p) => p.category === "poem"));
 });
 
+// === Counts (board category tabs) ===
+test("counts: per-category totals of public posts only", async () => {
+  const before = (await (await api("GET", "/api/counts")).json()).counts;
+  // Every category key is always present, even at zero.
+  for (const c of ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"]) {
+    assert.ok(Number.isInteger(before[c]), `counts.${c} is an integer`);
+  }
+  assert.ok(Number.isInteger(before.all));
+
+  await createPost({ title: "Cpoem1", category: "poem", content: "c" });
+  await createPost({ title: "Cpoem2", category: "poem", content: "c" });
+  await createPost({ title: "Cnote1", category: "note", content: "c" });
+  await createPost({ title: "CdraftZ", category: "poem", content: "draft body", status: "draft" });
+
+  const after = (await (await api("GET", "/api/counts")).json()).counts;
+  assert.equal(after.poem, before.poem + 2, "poem counts its public posts");
+  assert.equal(after.note, before.note + 1);
+  assert.equal(after.all, before.all + 3, "drafts never count toward all");
+});
+
 // === Single post + views ===
 test("get: invalid id is 400, missing id is 404", async () => {
   assert.equal((await api("GET", "/api/posts/not-valid")).status, 400);
