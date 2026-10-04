@@ -11,7 +11,7 @@ Public content board / personal posting platform. Zero-dependency vanilla JS fro
 
 - **Frontend:** `public/index.html` (markup), `public/css/*.css` (styles), `public/js/*.js` (ES modules, entry `main.js`)
 - **Backend:** `server.js` (Express + Mongoose)
-- **Fonts:** Newsreader (display/headlines), Manrope (body/UI) via Google Fonts
+- **Fonts:** self-hosted Newsreader (display/headlines), Manrope (body/UI), and Press Start 2P (tip jar)
 - **Auth:** Bearer token via `AUTH_TOKEN` env var (timing-safe comparison)
 - **Storage:** MongoDB. Media bytes live in GridFS (`/api/media/:id`); posts keep a `{ fileId }` reference. Legacy posts may still carry inline base64 data URIs until backfilled (`npm run migrate:media`).
 
@@ -19,7 +19,9 @@ Public content board / personal posting platform. Zero-dependency vanilla JS fro
 
 ```text
 public/index.html   — markup for the 3 views + dialogs, #sanctum-config JSON block, <script type="module">
-public/css/         — base (tokens, themes), board, post, admin, dialogs, ambient (drizzle + sun)
+public/css/         — base (tokens, themes, fonts), board, post, admin, dialogs, ambient
+public/fonts/       — self-hosted fonts and licenses
+public/vendor/      — pinned three.js r160 browser module and license
 public/js/          — ES modules (see below); package.json {"type":"module"} lets Node tests import them
 server.js           — Express API + static file server (serves public/ only)
 package.json        — dependencies (express, mongoose, cors, dotenv, express-rate-limit)
@@ -29,11 +31,17 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 ├── main.js               entry: imports, hashchange → route(), calls each init*()
 ├── router.js             route(): shows a view, calls its loader
 ├── board.js post.js admin.js compose.js tip.js   views (each owns its listeners via init*())
-├── drizzle.js sun.js moon.js   ambient effects; sun.js/moon.js own their modes (isSunOn/toggleSun, isMoonOn/toggleMoon)
-├── theme.js theme-init.js confirm.js
+├── compose-media.js      compose's write/preview toggle + media tiles (imported by compose.js only)
+├── appearance-boot.js    classic script before CSS: applies the persisted theme
+├── appearance-state.js   pure appearance transitions and storage validation
+├── theme.js              sole appearance controller: storage, attributes, ambient lifecycle
+├── sun.js drizzle.js moon.js  ambient canvas adapters; moon.js is the 2D fallback
+├── moon-gl.js            lazy-loaded three.js moon renderer
+├── confirm.js            delete dialog
 ├── board-params.js       parseBoardParams / boardHash (hash <-> filter state)
 ├── api.js auth.js        fetch wrapper; admin token + 30-min session timer
 ├── markdown.js utils.js  pure helpers (escHtml, dates, publish state, renderMarkdown)
+├── moon-phase.js         pure moon maths: moonInfo (phase, % lit, name), moonPosition, moonLabel
 ├── config.js state.js    server-injected config; shared mutable board/editor state
 └── storage-migration.js  exxk_* → sanctum_* (side-effect module)
 
@@ -95,7 +103,7 @@ When renaming a storage key, always ship a migration — never drop user state.
 
 ## Don't / Do
 
-- Don't add external JS libraries — keep it zero-dependency vanilla JS.
+- Keep app code vanilla JS. The pinned, locally vendored three.js module is the only runtime library and loads only for moon mode.
 - Don't store sensitive data in localStorage (only theme preference). Token goes in sessionStorage.
 - Don't use `innerHTML` with unsanitized user input — always use `escHtml()`.
 - Do keep JS modules small and single-purpose (target under ~300 lines; `drizzle.js` is the known exception). Split by responsibility when one grows past that.
