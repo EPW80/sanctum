@@ -2,7 +2,7 @@
 // exxk_* keys to sanctum_* before any other module reads storage.
 import "./storage-migration.js";
 import { route } from "./router.js";
-import { toggleTheme } from "./theme.js";
+import { toggleTheme, toggleMoon } from "./theme.js";
 import { toggleSun } from "./sun.js";
 import { initBoard } from "./board.js";
 import { initPost } from "./post.js";
@@ -17,6 +17,8 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#btn-theme-board, #btn-theme-admin, #btn-theme-post"))
     toggleTheme();
   if (e.target.closest("#btn-sun-board, #btn-sun-admin")) toggleSun();
+  if (e.target.closest("#btn-moon-board, #btn-moon-admin, #btn-moon-post"))
+    toggleMoon();
 });
 initBoard();
 initPost();

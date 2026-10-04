@@ -1,6 +1,8 @@
 import "./storage-migration.js";
 import "./theme-init.js";
 import { drizzle } from "./drizzle.js";
+import { hexToRgb } from "./utils.js";
+import { isMoonOn, enterMoonMode, exitMoonMode, moonPrevTheme, setMoonButtons } from "./moon.js";
 
 // === Sun ===
 // Ambient warm-sky canvas: a pixel sun positioned by the real local clock.
@@ -13,18 +15,6 @@ export const sun = (function () {
   const hudDot = hud.querySelector(".dot");
   const hudLabel = hud.querySelector(".label");
 
-  function hexToRgb(h) {
-    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(
-      (h || "").trim(),
-    );
-    return m
-      ? {
-          r: parseInt(m[1], 16),
-          g: parseInt(m[2], 16),
-          b: parseInt(m[3], 16),
-        }
-      : { r: 255, g: 255, b: 255 };
-  }
   const rgb = (c) => "rgb(" + c.r + "," + c.g + "," + c.b + ")";
   const rgba = (c, a) =>
     "rgba(" + c.r + "," + c.g + "," + c.b + "," + a + ")";
@@ -216,7 +206,8 @@ export const sun = (function () {
 })();
 
 // Sun mode is an independent toggle: it forces the light theme, hides the
-// drizzle rain, and restores the previous theme when switched off.
+// drizzle rain and the moon sky, and restores the previous theme (moon mode
+// included) when switched off.
 let sunOn = false;
 export const isSunOn = () => sunOn;
 function setSunButtons() {
@@ -240,6 +231,8 @@ export function toggleSun() {
     const prev =
       document.documentElement.getAttribute("data-theme") || "dark";
     localStorage.setItem("sanctum_sun_prev", prev);
+    // Keep moon's own memory: switching sun off hands back to moon mode.
+    if (isMoonOn()) exitMoonMode({ keepPrev: true });
     document.documentElement.setAttribute("data-theme", "light");
     document.documentElement.setAttribute("data-sun", "1");
     localStorage.setItem("sanctum_theme", "light");
@@ -250,14 +243,18 @@ export function toggleSun() {
   } else {
     sun.stop();
     const prev = localStorage.getItem("sanctum_sun_prev") || "dark";
-    document.documentElement.setAttribute("data-theme", prev);
     document.documentElement.removeAttribute("data-sun");
-    localStorage.setItem("sanctum_theme", prev);
     sunOn = false;
     localStorage.removeItem("sanctum_sun");
-    drizzle.setTheme(prev);
+    if (prev === "moon") enterMoonMode(moonPrevTheme());
+    else {
+      document.documentElement.setAttribute("data-theme", prev);
+      localStorage.setItem("sanctum_theme", prev);
+      drizzle.setTheme(prev);
+    }
   }
   setSunButtons();
+  setMoonButtons();
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -275,10 +272,12 @@ document.addEventListener("visibilitychange", () => {
 
 // Restore persisted sun mode on load (theme was already forced light above).
 if (localStorage.getItem("sanctum_sun")) {
+  if (isMoonOn()) exitMoonMode({ keepPrev: true });
   document.documentElement.setAttribute("data-theme", "light");
   document.documentElement.setAttribute("data-sun", "1");
   drizzle.stop();
   sun.start();
   sunOn = true;
   setSunButtons();
+  setMoonButtons();
 }

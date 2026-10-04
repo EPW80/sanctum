@@ -106,6 +106,18 @@ html[data-theme="moon"] {
   --tip-coin-2: #c7c0a2;
   --tip-coin-3: #f4f0df;
   --tip-coin-soft: #a9a48f;
+  /* moon mode night sky (read by the moon canvas via getComputedStyle) */
+  --moon-sky-top: #080c18;
+  --moon-sky-mid: #0d1220;
+  --moon-sky-bottom: #141b30;
+  --moon-glow: #e9e2c8;
+  --moon-star: #ece8da;
+  --moon-lit: #f1ecd8;
+  --moon-lit-rim: #ddd6bc;
+  --moon-lit-crater: #cfc8ad;
+  --moon-dark: #1b2235;
+  --moon-dark-crater: #161c2d;
+  --moon-tint: #e9e2c8;
 }
 /* Sun mode runs on the light palette with a warm sky painted behind it, so the
    tip sheet gets warm tokens of its own. Scoped to --tip-* on purpose: the rest

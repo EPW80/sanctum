@@ -59,7 +59,8 @@
 
 /* === Sun === */
 #sun-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
-#sun-hud {
+/* Read-only status pills for sun and moon (the drizzle one is a button). */
+#sun-hud, #moon-hud {
   position: fixed; left: 20px; bottom: 18px; z-index: 2; display: none;
   align-items: center; gap: 8px;
   padding: 6px 12px; border: 1px solid var(--accent-soft); border-radius: 100px;
@@ -71,5 +72,12 @@
 #sun-hud .dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--sun-tint); box-shadow: 0 0 6px var(--sun-tint);
+}
+
+/* === Moon === */
+#moon-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+#moon-hud .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--moon-tint); box-shadow: 0 0 6px var(--moon-tint);
 }
 .icon-btn.is-active { color: var(--ink); }

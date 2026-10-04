@@ -1,7 +1,8 @@
 # Frontend smoke checklist
 
-Run before and after each phase of the frontend split. Do it once in **dark** and
-once in **light**, with the browser console open — any error or CSP violation is a fail.
+Run before and after each phase of the frontend split. Do it once in **dark**,
+once in **light** and once in **moon**, with the browser console open — any error
+or CSP violation is a fail.
 
 Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 
@@ -66,6 +67,11 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 ## Ambient modes
 - [ ] Theme toggle switches and persists
 - [ ] Sun mode on/off; previous theme restored (`sanctum_sun`, `sanctum_sun_prev`)
+- [ ] Moon mode on/off; previous theme restored (`sanctum_theme` = `moon`, `sanctum_moon_prev`)
+- [ ] Moon sky: stars twinkle, a pixel moon in tonight's phase with a glow, the odd shooting
+      star, slight parallax on pointer move; HUD reads "moon · <phase> · NN% lit"
+- [ ] Only one of drizzle / sun / moon runs at a time: sun from moon hides the sky and sun
+      off brings moon back; the theme toggle from moon ends it; switching tabs pauses it
 - [ ] Drizzle HUD opens; density/color changes apply and persist (`sanctum_drizzle`)
 
 ## Tip jar (only if Stripe is configured)
