@@ -29,7 +29,7 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 ├── main.js               entry: imports, hashchange → route(), calls each init*()
 ├── router.js             route(): shows a view, calls its loader
 ├── board.js post.js admin.js compose.js tip.js   views (each owns its listeners via init*())
-├── drizzle.js sun.js     ambient canvases; sun.js also owns sun mode (isSunOn/toggleSun)
+├── drizzle.js sun.js moon.js   ambient effects; sun.js/moon.js own their modes (isSunOn/toggleSun, isMoonOn/toggleMoon)
 ├── theme.js theme-init.js confirm.js
 ├── board-params.js       parseBoardParams / boardHash (hash <-> filter state)
 ├── api.js auth.js        fetch wrapper; admin token + 30-min session timer
@@ -59,7 +59,7 @@ Clean, minimal, typographic. Neutral palette, generous whitespace, flat cards wi
 
 - Light theme: near-white bg (`#fafaf8`), dark ink (`#1a1a1a`)
 - Dark theme: deep neutral (`#111111` bg, `#e5e5e3` ink)
-- Moon theme: deep navy (`#0d1220` bg, `#ece8da` ink)
+- Moon theme: deep navy (`#0d1220` bg, `#ece8da` ink); moon mode is a separate toggle, like sun mode
 - All colors via CSS variables — never hardcode hex in component styles
 - Transitions: 0.2–0.3s ease for interactions
 
@@ -81,9 +81,10 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 
 All browser storage keys are namespaced `sanctum_*`:
 
-- `localStorage.sanctum_theme` — `light` / `dark`
+- `localStorage.sanctum_theme` — `light` / `dark` / `moon`
 - `localStorage.sanctum_sun` — sun mode on
 - `localStorage.sanctum_sun_prev` — theme to restore when sun mode is turned off
+- `localStorage.sanctum_moon_prev` — theme to restore when moon mode is turned off
 - `localStorage.sanctum_drizzle` — drizzle settings override (JSON)
 - `localStorage.sanctum_react_<postId>_<type>` — per-post reaction flags
 - `sessionStorage.sanctum_admin_token` — admin session token
