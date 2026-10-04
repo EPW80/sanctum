@@ -1,4 +1,9 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Theme-independent tokens. */
+html {
+  --on-error: #fff;
+  --dialog-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.45);
+}
 html[data-theme="light"] {
   --bg: #fafaf8;
   --bg-surface: #f2f1ee;
