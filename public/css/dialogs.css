@@ -4,26 +4,61 @@
   inset: 0;
   z-index: 1000;
   background: var(--overlay);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  animation: tipFade 0.18s ease-out;
 }
 .confirm-box {
-  background: var(--bg-surface);
+  background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 28px;
-  max-width: 380px;
+  border-radius: 16px;
+  padding: 26px 26px 22px;
+  max-width: 400px;
   width: 100%;
-  text-align: center;
+  box-shadow: var(--dialog-shadow);
+  animation: tipRise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
-.confirm-box p {
-  margin-bottom: 20px;
-  font-size: 0.95rem;
-  line-height: 1.5;
+.confirm-heading {
+  margin-bottom: 8px;
+  font-family: "Newsreader", serif;
+  font-weight: 600;
+  font-size: 1.35rem;
+  line-height: 1.25;
 }
-.confirm-box .form-actions { justify-content: center; }
+.confirm-msg {
+  margin-bottom: 22px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink-dim);
+  text-wrap: pretty;
+}
+.confirm-quote {
+  color: var(--ink);
+  font-family: "Newsreader", serif;
+  font-style: italic;
+  font-size: 1rem;
+}
+.confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.confirm-keep {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+  transition: background-color 0.2s ease;
+}
+.confirm-keep:hover { background: var(--bg-surface); }
+.confirm-delete {
+  border: 1px solid var(--error);
+  background: var(--error);
+  color: var(--on-error);
+}
+.confirm-delete:hover { opacity: 0.88; }
+@media (prefers-reduced-motion: reduce) {
+  .confirm-overlay, .confirm-box { animation: none; }
+}
 
 /* === Tip Jar === */
 .tip-pill {

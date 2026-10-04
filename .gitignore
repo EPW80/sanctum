@@ -3,3 +3,5 @@ node_modules/
 design_handoff_sanctum_ui/
 .env
 .mongo-data/
+test-results/
+playwright-report/

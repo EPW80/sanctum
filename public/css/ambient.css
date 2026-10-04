@@ -33,7 +33,7 @@
 .dz-seg button {
   padding: 3px 8px; border: 1px solid var(--accent-soft); border-radius: 100px;
   background: transparent; color: var(--ink-dim); font: inherit; cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
 }
 .dz-seg button:hover { color: var(--ink); border-color: var(--ink-dim); }
 .dz-seg button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -41,9 +41,9 @@
 .dz-swatches { display: flex; gap: 6px; }
 .dz-swatches button {
   width: 18px; height: 18px; border-radius: 50%; padding: 0; cursor: pointer;
-  background: var(--sw); border: 1px solid var(--accent-soft); transition: transform 0.15s ease;
+  background: var(--sw); border: 1px solid var(--accent-soft); transition: box-shadow var(--motion-fast);
 }
-.dz-swatches button:hover { transform: scale(1.15); }
+.dz-swatches button:hover { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ink-dim); }
 .dz-swatches button.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ink); }
 .dz-toggle {
   position: relative; width: 34px; height: 18px; border-radius: 100px; padding: 0;
@@ -52,14 +52,15 @@
 }
 .dz-toggle::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
-  border-radius: 50%; background: var(--ink-dim); transition: transform 0.2s ease, background 0.2s ease;
+  border-radius: 50%; background: var(--ink-dim); transition: background-color var(--motion-fast);
 }
 .dz-toggle.active { background: var(--drizzle-tint); border-color: var(--drizzle-tint); }
 .dz-toggle.active::after { transform: translateX(16px); background: var(--bg); }
 
 /* === Sun === */
 #sun-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
-#sun-hud {
+/* Read-only status pills for sun and moon (the drizzle one is a button). */
+#sun-hud, #moon-hud {
   position: fixed; left: 20px; bottom: 18px; z-index: 2; display: none;
   align-items: center; gap: 8px;
   padding: 6px 12px; border: 1px solid var(--accent-soft); border-radius: 100px;
@@ -71,5 +72,13 @@
 #sun-hud .dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--sun-tint); box-shadow: 0 0 6px var(--sun-tint);
+}
+
+/* === Moon === */
+#moon-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+#moon-gl-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+#moon-hud .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--moon-tint); box-shadow: 0 0 6px var(--moon-tint);
 }
 .icon-btn.is-active { color: var(--ink); }

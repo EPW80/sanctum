@@ -45,6 +45,15 @@ export function toLocalDatetimeValue(iso) {
 export const genId = (prefix) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+// "#rrggbb" (as read from a CSS custom property, possibly padded with spaces) →
+// {r,g,b}. Anything else falls back to white so a missing token never throws.
+export function hexToRgb(h) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec((h || "").trim());
+  return m
+    ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) }
+    : { r: 255, g: 255, b: 255 };
+}
+
 export function readingTime(text) {
   const words = (text || "").trim().split(/\s+/).filter(Boolean).length;
   return `${Math.max(1, Math.round(words / 200))} min read`;

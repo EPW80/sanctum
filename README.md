@@ -1,6 +1,6 @@
 # sanctum
 
-A public content board and personal posting platform. Anyone can read; only the owner can publish. The frontend is zero-dependency vanilla JS (native ES modules and plain CSS, no build step) served by a Node.js/Express + MongoDB backend.
+A public content board and personal posting platform. Anyone can read; only the owner can publish. The frontend uses vanilla JS (native ES modules and plain CSS, no build step), with a locally vendored three.js module loaded only for moon mode. It is served by a Node.js/Express + MongoDB backend.
 
 ## Features
 
@@ -10,7 +10,7 @@ A public content board and personal posting platform. Anyone can read; only the 
 - Per-post reactions, view counts, tags, and scheduled publishing
 - Tip jar via Stripe Checkout
 - RSS feed at `/feed.xml`
-- Light/dark themes, plus an ambient drizzle and sun mode
+- Light/dark/moon themes, plus ambient drizzle, sun, and a phase-accurate 3D moon with a 2D fallback
 
 Categories: thought, reflection, poem, story, lyric, sketch, sound, note.
 
@@ -50,7 +50,10 @@ Keep real secrets out of version control. Production values live in Railway.
 | `npm start` | Run the server |
 | `npm run dev` | Run with nodemon |
 | `npm test` | Run the test suite (needs a local mongod) |
+| `npm run test:ui` | Run Chromium interaction and visual regression tests |
 | `npm run migrate:media` | Move legacy inline base64 media into GridFS |
+
+For a first browser-test run, install its pinned browser with `npx playwright install chromium`. The UI suite serves deterministic fixture data locally and does not require MongoDB.
 
 ## API
 
@@ -76,6 +79,8 @@ Authenticated requests send `Authorization: Bearer <AUTH_TOKEN>`.
 public/index.html   markup for the views and dialogs
 public/css/         base (tokens, themes), board, post, admin, dialogs, ambient
 public/js/          ES modules, entry point main.js
+public/fonts/       self-hosted font files and licenses
+public/vendor/      pinned three.js browser module and license
 server.js           Express API and static file server
 scripts/            maintenance scripts (media migration)
 test/               tests, including frontend unit tests

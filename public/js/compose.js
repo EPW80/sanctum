@@ -1,10 +1,26 @@
 import { state } from "./state.js";
 import { api } from "./api.js";
 import { CATEGORIES } from "./config.js";
-import { genId, mediaTypeHtml, postPublishState, toLocalDatetimeValue } from "./utils.js";
+import { postPublishState, toLocalDatetimeValue } from "./utils.js";
 import { showConfirm } from "./confirm.js";
+import {
+  MAX_MEDIA,
+  initComposeMedia,
+  renderMediaTiles,
+  setPreviewMode,
+} from "./compose-media.js";
+
+const $ = (id) => document.getElementById(id);
+
+// Whether the post being edited was live when opened: "publish" for anything
+// going live for the first time, "save" for an edit to a live post.
+let wasPublished = false;
+// The saved title of the post being edited, for the delete confirm (the title
+// field may hold unsaved edits).
+let editingTitle = "";
 
 // === Compose ===
+// A full view inside the admin panel: it replaces the post list while open.
 export function showCompose(post) {
   state.editingId = post ? post.postId : null;
   // Legacy items have no fileId and carry inline base64 in `url`; re-send it as `data`.
@@ -18,41 +34,34 @@ export function showCompose(post) {
             : m,
         )
       : [];
-  document.getElementById("compose-title").textContent = post
-    ? "edit post"
-    : "new post";
-  document.getElementById("compose-post-title").value = post
-    ? post.title
-    : "";
-  document.getElementById("compose-category").value = post
-    ? post.category
-    : "note";
-  document.getElementById("compose-tags").value =
-    post && post.tags ? post.tags.join(", ") : "";
-  document.getElementById("compose-content").value = post
-    ? post.content
-    : "";
-  const statusSel = document.getElementById("compose-status");
-  const pubAtInput = document.getElementById("compose-publish-at");
   const st = post ? postPublishState(post) : "published";
-  statusSel.value =
+  wasPublished = !!post && st === "published";
+  editingTitle = post ? post.title : "";
+  $("compose-title").textContent = post ? "edit post" : "new post";
+  $("compose-post-title").value = post ? post.title : "";
+  $("compose-category").value = post ? post.category : "note";
+  $("compose-tags").value = post && post.tags ? post.tags.join(", ") : "";
+  $("compose-content").value = post ? post.content : "";
+  $("compose-status").value =
     st === "draft" ? "draft" : st === "scheduled" ? "schedule" : "now";
-  pubAtInput.value =
+  $("compose-publish-at").value =
     st === "scheduled" ? toLocalDatetimeValue(post.publishAt) : "";
-  pubAtInput.classList.toggle("hidden", statusSel.value !== "schedule");
-  document
-    .getElementById("compose-delete-btn")
-    .classList.toggle("hidden", !post);
-  document.getElementById("compose-error").classList.add("hidden");
-  renderMediaPreview();
-  document.getElementById("compose-section").classList.remove("hidden");
-  document.getElementById("compose-post-title").focus();
+  $("compose-delete-row").classList.toggle("hidden", !post);
+  clearError();
+  syncStatus();
+  setPreviewMode(false);
+  renderMediaTiles();
+  $("admin-list-view").classList.add("hidden");
+  $("compose-section").classList.remove("hidden");
+  window.scrollTo(0, 0);
+  $("compose-post-title").focus();
 }
 
 export function hideCompose() {
   state.editingId = null;
   state.pendingMedia = [];
-  document.getElementById("compose-section").classList.add("hidden");
+  $("compose-section").classList.add("hidden");
+  $("admin-list-view").classList.remove("hidden");
 }
 
 export async function editPost(postId) {
@@ -64,86 +73,60 @@ export async function editPost(postId) {
   }
 }
 
-function renderMediaPreview() {
-  const el = document.getElementById("media-preview");
-  if (!state.pendingMedia.length) {
-    el.innerHTML = "";
-    return;
-  }
-  el.innerHTML = state.pendingMedia
-    .map(
-      (m, i) =>
-        `<div class="media-preview-item">${mediaTypeHtml(m.type, m.data || m.url, "preview")}<button class="media-remove" data-index="${i}">✕</button></div>`,
-    )
-    .join("");
+// The status select drives the "goes live" row and the save button's label.
+function syncStatus() {
+  const status = $("compose-status").value;
+  $("compose-schedule-row").classList.toggle("hidden", status !== "schedule");
+  $("btn-save").textContent =
+    status === "draft"
+      ? "save draft"
+      : status === "schedule"
+        ? "schedule"
+        : wasPublished
+          ? "save"
+          : "publish";
 }
 
-function removeMedia(idx) {
-  state.pendingMedia.splice(idx, 1);
-  renderMediaPreview();
+function showError(msg) {
+  const errEl = $("compose-error");
+  errEl.textContent = msg;
+  errEl.classList.remove("hidden");
 }
 
-function handleMediaUpload(e) {
-  const files = Array.from(e.target.files);
-  files.forEach((file) => {
-    if (file.size > 12 * 1024 * 1024)
-      return alert(`${file.name} exceeds 12MB limit`);
-    const reader = new FileReader();
-    reader.onload = () => {
-      state.pendingMedia.push({
-        id: genId("media"),
-        type: file.type,
-        data: reader.result,
-      });
-      renderMediaPreview();
-    };
-    reader.readAsDataURL(file);
-  });
-  e.target.value = "";
+function clearError() {
+  $("compose-error").classList.add("hidden");
 }
 
 let onChange = async () => {};
+let saving = false;
 
 async function savePost() {
-  const title = document
-    .getElementById("compose-post-title")
-    .value.trim();
-  const category = document.getElementById("compose-category").value;
-  const content = document.getElementById("compose-content").value;
-  const errEl = document.getElementById("compose-error");
-  errEl.classList.add("hidden");
+  if (saving) return;
+  const title = $("compose-post-title").value.trim();
+  const category = $("compose-category").value;
+  const content = $("compose-content").value;
+  clearError();
 
-  if (!title) {
-    errEl.textContent = "title is required";
-    errEl.classList.remove("hidden");
-    return;
-  }
-  if (!content) {
-    errEl.textContent = "content is required";
-    errEl.classList.remove("hidden");
-    return;
-  }
+  if (!title) return showError("title is required");
+  if (!content) return showError("content is required");
 
   let status = "published",
     publishAt = null;
-  const sel = document.getElementById("compose-status").value;
+  const sel = $("compose-status").value;
   if (sel === "draft") {
     status = "draft";
   } else if (sel === "schedule") {
-    const v = document.getElementById("compose-publish-at").value;
+    const v = $("compose-publish-at").value;
     const d = v ? new Date(v) : null;
-    if (!d || isNaN(d.getTime())) {
-      errEl.textContent = "pick a valid publish date/time";
-      errEl.classList.remove("hidden");
-      return;
-    }
+    if (!d || isNaN(d.getTime()))
+      return showError("pick a valid publish date/time");
     publishAt = d.toISOString();
   }
 
-  const tags = document
-    .getElementById("compose-tags")
+  // The field's placeholder reads "#tags", so tolerate a leading # on each one.
+  const tags = $("compose-tags")
     .value.split(",")
-    .map((t) => t.trim())
+    .map((t) => t.trim().replace(/^#+/, "").trim())
     .filter(Boolean);
 
   const body = {
@@ -153,9 +136,11 @@ async function savePost() {
     status,
     publishAt,
     tags,
-    media: state.pendingMedia.slice(0, 10),
+    media: state.pendingMedia.slice(0, MAX_MEDIA),
   };
 
+  const btn = $("btn-save");
+  saving = btn.disabled = true;
   try {
     if (state.editingId) {
       await api("PUT", `/posts/${state.editingId}`, body);
@@ -165,16 +150,24 @@ async function savePost() {
     hideCompose();
     await onChange();
   } catch (err) {
-    errEl.textContent = err.message;
-    errEl.classList.remove("hidden");
+    showError(err.message);
+  } finally {
+    saving = btn.disabled = false;
   }
 }
 
-export function confirmDeletePost(postId) {
-  showConfirm("delete this post?", async () => {
+export function confirmDeletePost(postId, title) {
+  const opts = {
+    heading: "Delete this post?",
+    quote: title,
+    text: `${title ? "and its" : "This post and its"} media will be removed for good. Reactions and views go with it.`,
+    confirmLabel: "delete",
+  };
+  showConfirm(opts, async () => {
     try {
       await api("DELETE", `/posts/${postId}`);
-      hideCompose();
+      // Only leave compose if the deleted post is the one open in it.
+      if (state.editingId === postId) hideCompose();
       await onChange();
     } catch (err) {
       alert(err.message);
@@ -182,51 +175,32 @@ export function confirmDeletePost(postId) {
   });
 }
 
-function deleteEditingPost() {
-  if (state.editingId) confirmDeletePost(state.editingId);
-}
-
 // onSaved runs after a save or delete so the admin list can refresh. It is
 // injected (rather than imported) so compose and admin don't import each other.
 export function initCompose(onSaved) {
   onChange = onSaved;
-  const catSelect = document.getElementById("compose-category");
+  const catSelect = $("compose-category");
   CATEGORIES.forEach((c) => {
     const o = document.createElement("option");
     o.value = o.textContent = c;
     catSelect.appendChild(o);
   });
   catSelect.value = "note";
-  document
-    .getElementById("btn-new-post")
-    .addEventListener("click", () => showCompose());
-  document
-    .getElementById("media-upload-area")
-    .addEventListener("click", () =>
-      document.getElementById("media-file-input").click(),
-    );
-  document
-    .getElementById("media-file-input")
-    .addEventListener("change", handleMediaUpload);
-  document.getElementById("btn-save").addEventListener("click", savePost);
-  document
-    .getElementById("compose-status")
-    .addEventListener("change", (e) => {
-      document
-        .getElementById("compose-publish-at")
-        .classList.toggle("hidden", e.target.value !== "schedule");
-    });
-  document
-    .getElementById("btn-cancel-compose")
-    .addEventListener("click", hideCompose);
-  document
-    .getElementById("compose-delete-btn")
-    .addEventListener("click", deleteEditingPost);
-  document
-    .getElementById("media-preview")
-    .addEventListener("click", (e) => {
-      const btn = e.target.closest(".media-remove");
-      if (!btn) return;
-      removeMedia(parseInt(btn.dataset.index, 10));
-    });
+  initComposeMedia({ onEdit: clearError, onError: showError });
+  // Validation messages go away as soon as any field is edited. The file input is
+  // skipped: its change bubbles up after compose-media may have reported a
+  // too-big/too-many error, and compose-media clears the slot itself first.
+  const clearOnEdit = (e) => {
+    if (e.target.id !== "media-file-input") clearError();
+  };
+  const section = $("compose-section");
+  section.addEventListener("input", clearOnEdit);
+  section.addEventListener("change", clearOnEdit);
+  $("btn-new-post").addEventListener("click", () => showCompose());
+  $("btn-save").addEventListener("click", savePost);
+  $("compose-status").addEventListener("change", syncStatus);
+  $("btn-cancel-compose").addEventListener("click", hideCompose);
+  $("compose-delete-btn").addEventListener("click", () => {
+    if (state.editingId) confirmDeletePost(state.editingId, editingTitle);
+  });
 }

@@ -1,10 +1,60 @@
+@font-face {
+  font-family: "Newsreader";
+  src: url("/fonts/newsreader/files/newsreader-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("/fonts/newsreader/files/newsreader-latin-wght-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("/fonts/press-start-2p/files/press-start-2p-latin-400-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 /* Theme-independent tokens. */
 html {
-  --on-error: #fff;
+  --font-ui: "Manrope", sans-serif;
+  --font-display: "Newsreader", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --content-width: 640px;
+  --admin-width: 680px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 100px;
+  --motion-fast: 0.2s ease;
+  --motion-theme: 0.3s ease;
+  --icon-size: 32px;
+  --touch-size: 44px;
+  --focus-ring: currentColor;
   --dialog-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.45);
 }
 html[data-theme="light"] {
+  color-scheme: light;
+  --on-error: #fff;
   --bg: #fafaf8;
   --bg-surface: #f2f1ee;
   --ink: #1a1a1a;
@@ -34,7 +84,7 @@ html[data-theme="light"] {
      own hues since --accent here means ink, not a colour */
   --tip-ink: var(--ink);
   --tip-muted: var(--ink-dim);
-  --tip-faint: #8d8c85;
+  --tip-faint: var(--tip-muted);
   --tip-line: var(--border);
   --tip-field: var(--bg-surface);
   --tip-sheet-bg: #fbfaf7;
@@ -47,6 +97,8 @@ html[data-theme="light"] {
   --tip-coin-soft: #a8b8c6;
 }
 html[data-theme="dark"] {
+  color-scheme: dark;
+  --on-error: var(--bg);
   --bg: #111111;
   --bg-surface: #1a1a1a;
   --ink: #e5e5e3;
@@ -63,7 +115,7 @@ html[data-theme="dark"] {
   --success: #2ecc71;
   --tip-ink: var(--ink);
   --tip-muted: var(--ink-dim);
-  --tip-faint: #6b6b6b;
+  --tip-faint: var(--tip-muted);
   --tip-line: var(--border);
   --tip-field: var(--bg-surface);
   --tip-sheet-bg: #191919;
@@ -79,6 +131,8 @@ html[data-theme="dark"] {
    the --tip-* sheet family aren't in that table: they follow the dark block,
    with the coin hues set to the moon values the table does fix. */
 html[data-theme="moon"] {
+  color-scheme: dark;
+  --on-error: var(--bg);
   --bg: #0d1220;
   --bg-surface: #141a2c;
   --ink: #ece8da;
@@ -95,7 +149,7 @@ html[data-theme="moon"] {
   --success: #9cc7a4;
   --tip-ink: var(--ink);
   --tip-muted: var(--ink-dim);
-  --tip-faint: #6b6b6b;
+  --tip-faint: var(--tip-muted);
   --tip-line: var(--border);
   --tip-field: var(--bg-surface);
   --tip-sheet-bg: #141a2c;
@@ -106,6 +160,18 @@ html[data-theme="moon"] {
   --tip-coin-2: #c7c0a2;
   --tip-coin-3: #f4f0df;
   --tip-coin-soft: #a9a48f;
+  /* moon mode night sky (read by the moon canvas via getComputedStyle) */
+  --moon-sky-top: #080c18;
+  --moon-sky-mid: #0d1220;
+  --moon-sky-bottom: #141b30;
+  --moon-glow: #e9e2c8;
+  --moon-star: #ece8da;
+  --moon-lit: #f1ecd8;
+  --moon-lit-rim: #ddd6bc;
+  --moon-lit-crater: #cfc8ad;
+  --moon-dark: #1b2235;
+  --moon-dark-crater: #161c2d;
+  --moon-tint: #e9e2c8;
 }
 /* Sun mode runs on the light palette with a warm sky painted behind it, so the
    tip sheet gets warm tokens of its own. Scoped to --tip-* on purpose: the rest
@@ -113,7 +179,7 @@ html[data-theme="moon"] {
 html[data-sun="1"] {
   --tip-ink: #3a2a18;
   --tip-muted: #8a6f52;
-  --tip-faint: #a08a6d;
+  --tip-faint: var(--tip-muted);
   --tip-line: rgba(120, 80, 40, 0.18);
   --tip-field: rgba(255, 255, 255, 0.55);
   --tip-sheet-bg: #fffaf3;
@@ -126,10 +192,10 @@ html[data-sun="1"] {
   --tip-coin-soft: #ffd189;
 }
 
-html, body { transition: background-color 0.3s ease, color 0.3s ease; }
+html, body { transition: background-color var(--motion-theme), color var(--motion-theme); }
 
 body {
-  font-family: "Manrope", sans-serif;
+  font-family: var(--font-ui);
   background: var(--bg);
   color: var(--ink);
   min-height: 100vh;
@@ -138,10 +204,28 @@ body {
 }
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
-.container { max-width: 640px; margin: 0 auto; padding: 0 20px; }
+.container { max-width: var(--content-width); margin: 0 auto; padding: 0 20px; }
 .display-font, h1, h2, .post-title, .empty-msg {
-  font-family: "Newsreader", serif;
+  font-family: var(--font-display);
   font-weight: 600;
+}
+button, input, textarea, select { font: inherit; }
+button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: .55; }
+:where(a, button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+@media (forced-colors: active) {
+  :where(a, button, input, textarea, select):focus-visible { outline-color: Highlight; }
+  .cat-tab.active, .react-btn.reacted, .pill-btn-primary { forced-color-adjust: auto; border: 1px solid ButtonText; }
 }
 
 /* === Footer === */

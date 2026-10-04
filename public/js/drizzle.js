@@ -1,10 +1,8 @@
-import "./storage-migration.js";
-import "./theme-init.js";
 import { isTipOpen } from "./tip.js";
 
 // === Drizzle ===
 // Ambient rain canvas. Mood/density/tint/splash/mist are driven by `settings`
-// (overridable via localStorage "sanctum_drizzle" or the public set() API);
+// supplied by the appearance controller;
 // colors come from CSS vars (--drizzle-tint / --drizzle-bg) per convention.
 export const drizzle = (function () {
   const canvas = document.getElementById("drizzle-canvas");
@@ -14,6 +12,7 @@ export const drizzle = (function () {
   const hud = document.getElementById("drizzle-hud");
   const hudDot = hud.querySelector(".dot");
   const hudLabel = hud.querySelector(".label");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   let settings = {
     mood: "drizzle",
@@ -22,15 +21,7 @@ export const drizzle = (function () {
     splash: true,
     mist: true,
   };
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem("sanctum_drizzle") || "null",
-    );
-    if (saved && typeof saved === "object")
-      Object.assign(settings, saved);
-  } catch (e) {
-    /* ignore malformed override */
-  }
+  let onSettingsChange = () => {};
 
   function hexToRgb(h) {
     const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(
@@ -306,7 +297,7 @@ export const drizzle = (function () {
       hudLabel.textContent = mood + " · " + drops.length + " drops";
     }
 
-    raf = requestAnimationFrame(frame);
+    if (!reducedMotion.matches) raf = requestAnimationFrame(frame);
   }
 
   function applyTint(hex) {
@@ -343,18 +334,22 @@ export const drizzle = (function () {
   }
 
   function persist() {
-    try {
-      localStorage.setItem("sanctum_drizzle", JSON.stringify(settings));
-    } catch (e) {
-      /* storage unavailable */
-    }
+    onSettingsChange({ ...settings });
+  }
+  function configure(saved, onChange) {
+    if (saved && typeof saved === "object" && !Array.isArray(saved))
+      Object.assign(settings, saved);
+    onSettingsChange = onChange;
+    applyTint(settings.tint);
+    syncPanel();
+    resize();
   }
 
   function start() {
     canvas.style.display = "";
     ui.style.display = "";
     readColors();
-    if (!raf) raf = requestAnimationFrame(frame);
+    if (!raf) reducedMotion.matches ? frame() : raf = requestAnimationFrame(frame);
   }
   function stop() {
     canvas.style.display = "none";
@@ -366,9 +361,6 @@ export const drizzle = (function () {
       raf = null;
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-  }
-  function setTheme(theme) {
-    theme === "dark" ? start() : stop();
   }
   function set(partial) {
     if (!partial || typeof partial !== "object") return;
@@ -424,7 +416,5 @@ export const drizzle = (function () {
   applyTint(settings.tint);
   syncPanel();
   resize();
-  setTheme(document.documentElement.getAttribute("data-theme") || "dark");
-
-  return { setTheme, stop, start, set };
+  return { stop, start, resize, set, configure };
 })();

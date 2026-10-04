@@ -33,8 +33,9 @@ header h1 a { color: inherit; text-decoration: none; }
 #board-view .header-actions { gap: 6px; }
 #board-view .tip-pill { margin-right: 6px; }
 .icon-btn {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: var(--icon-size);
+  height: var(--icon-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -49,6 +50,8 @@ header h1 a { color: inherit; text-decoration: none; }
   transition: background-color 0.2s, color 0.2s;
 }
 .icon-btn:hover { background: var(--bg-surface); color: var(--ink); }
+.icon-btn:active { background: var(--surface-hover); }
+.icon-btn::before { content: ""; position: absolute; inset: -6px; }
 
 /* === Category tabs === */
 /* One horizontally scrolling row per tab, sharing a bottom border the active
@@ -251,4 +254,5 @@ a.tag-chip:hover { color: var(--ink); border-color: var(--ink-dim); }
   header { padding: 32px 0 24px; }
   header h1 { font-size: 1.4rem; }
   #board-view header { padding: 28px 0 18px; }
+  .header-actions, #board-view .header-actions, .post-topbar-actions { gap: 12px; }
 }

@@ -4,7 +4,7 @@ import { CATEGORIES } from "./config.js";
 import { parseBoardParams } from "./board-params.js";
 import { loadBoard } from "./board.js";
 import { loadPost } from "./post.js";
-import { showAdminPanel } from "./admin.js";
+import { showAdminPanel, showAdminLogin } from "./admin.js";
 import { tip } from "./tip.js";
 
 // === Router ===
@@ -24,12 +24,8 @@ export function route() {
     loadPost(hash.slice(7));
   } else if (hash.startsWith("#/admin")) {
     document.getElementById("admin-view").classList.remove("hidden");
-    if (getToken()) {
-      showAdminPanel();
-    } else {
-      document.getElementById("admin-login").classList.remove("hidden");
-      document.getElementById("admin-panel").classList.add("hidden");
-    }
+    if (getToken()) showAdminPanel();
+    else showAdminLogin();
   } else {
     document.getElementById("board-view").classList.remove("hidden");
     // Returning from Stripe Checkout: verify the session, then scrub its id from
