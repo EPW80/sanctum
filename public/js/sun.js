@@ -1,6 +1,4 @@
-import "./storage-migration.js";
-import "./theme-init.js";
-import { drizzle } from "./drizzle.js";
+import { hexToRgb } from "./utils.js";
 
 // === Sun ===
 // Ambient warm-sky canvas: a pixel sun positioned by the real local clock.
@@ -12,19 +10,8 @@ export const sun = (function () {
   const hud = document.getElementById("sun-hud");
   const hudDot = hud.querySelector(".dot");
   const hudLabel = hud.querySelector(".label");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  function hexToRgb(h) {
-    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(
-      (h || "").trim(),
-    );
-    return m
-      ? {
-          r: parseInt(m[1], 16),
-          g: parseInt(m[2], 16),
-          b: parseInt(m[3], 16),
-        }
-      : { r: 255, g: 255, b: 255 };
-  }
   const rgb = (c) => "rgb(" + c.r + "," + c.g + "," + c.b + ")";
   const rgba = (c, a) =>
     "rgba(" + c.r + "," + c.g + "," + c.b + "," + a + ")";
@@ -187,14 +174,14 @@ export const sun = (function () {
       hudDot.style.boxShadow = "0 0 6px " + col;
       hudLabel.textContent = "sunshine · " + clockLabel();
     }
-    raf = requestAnimationFrame(frame);
+    if (!reducedMotion.matches) raf = requestAnimationFrame(frame);
   }
 
   function start() {
     canvas.style.display = "block";
     hud.style.display = "inline-flex";
     resize();
-    if (!raf) raf = requestAnimationFrame(frame);
+    if (!raf) reducedMotion.matches ? frame() : raf = requestAnimationFrame(frame);
   }
   function stop() {
     canvas.style.display = "none";
@@ -212,73 +199,5 @@ export const sun = (function () {
   window.addEventListener("resize", () => {
     if (raf) resize();
   });
-  return { start, stop, isOn };
+  return { start, stop, resize, isOn };
 })();
-
-// Sun mode is an independent toggle: it forces the light theme, hides the
-// drizzle rain, and restores the previous theme when switched off.
-let sunOn = false;
-export const isSunOn = () => sunOn;
-function setSunButtons() {
-  document
-    .querySelectorAll("#btn-sun-board, #btn-sun-admin")
-    .forEach((b) => {
-      b.classList.toggle("is-active", sunOn);
-      b.setAttribute("aria-pressed", String(sunOn));
-    });
-}
-// Leave sun mode without touching the theme (the theme toggle then picks a theme).
-export function exitSunMode() {
-  sun.stop();
-  document.documentElement.removeAttribute("data-sun");
-  sunOn = false;
-  localStorage.removeItem("sanctum_sun");
-  setSunButtons();
-}
-export function toggleSun() {
-  if (!sunOn) {
-    const prev =
-      document.documentElement.getAttribute("data-theme") || "dark";
-    localStorage.setItem("sanctum_sun_prev", prev);
-    document.documentElement.setAttribute("data-theme", "light");
-    document.documentElement.setAttribute("data-sun", "1");
-    localStorage.setItem("sanctum_theme", "light");
-    drizzle.stop();
-    sun.start();
-    sunOn = true;
-    localStorage.setItem("sanctum_sun", "1");
-  } else {
-    sun.stop();
-    const prev = localStorage.getItem("sanctum_sun_prev") || "dark";
-    document.documentElement.setAttribute("data-theme", prev);
-    document.documentElement.removeAttribute("data-sun");
-    localStorage.setItem("sanctum_theme", prev);
-    sunOn = false;
-    localStorage.removeItem("sanctum_sun");
-    drizzle.setTheme(prev);
-  }
-  setSunButtons();
-}
-
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    drizzle.stop();
-    sun.stop();
-    return;
-  }
-  if (sunOn) sun.start();
-  else
-    drizzle.setTheme(
-      document.documentElement.getAttribute("data-theme") || "dark",
-    );
-});
-
-// Restore persisted sun mode on load (theme was already forced light above).
-if (localStorage.getItem("sanctum_sun")) {
-  document.documentElement.setAttribute("data-theme", "light");
-  document.documentElement.setAttribute("data-sun", "1");
-  drizzle.stop();
-  sun.start();
-  sunOn = true;
-  setSunButtons();
-}
