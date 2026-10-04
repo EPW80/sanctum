@@ -154,6 +154,26 @@ test("list: filters by category", async () => {
   assert.ok(data.posts.every((p) => p.category === "poem"));
 });
 
+// === Counts (board category tabs) ===
+test("counts: per-category totals of public posts only", async () => {
+  const before = (await (await api("GET", "/api/counts")).json()).counts;
+  // Every category key is always present, even at zero.
+  for (const c of ["thought", "reflection", "poem", "story", "lyric", "sketch", "sound", "note"]) {
+    assert.ok(Number.isInteger(before[c]), `counts.${c} is an integer`);
+  }
+  assert.ok(Number.isInteger(before.all));
+
+  await createPost({ title: "Cpoem1", category: "poem", content: "c" });
+  await createPost({ title: "Cpoem2", category: "poem", content: "c" });
+  await createPost({ title: "Cnote1", category: "note", content: "c" });
+  await createPost({ title: "CdraftZ", category: "poem", content: "draft body", status: "draft" });
+
+  const after = (await (await api("GET", "/api/counts")).json()).counts;
+  assert.equal(after.poem, before.poem + 2, "poem counts its public posts");
+  assert.equal(after.note, before.note + 1);
+  assert.equal(after.all, before.all + 3, "drafts never count toward all");
+});
+
 // === Single post + views ===
 test("get: invalid id is 400, missing id is 404", async () => {
   assert.equal((await api("GET", "/api/posts/not-valid")).status, 400);
@@ -168,6 +188,47 @@ test("get: anonymous read increments viewCount, authed read does not", async () 
   const authed = await (await api("GET", `/api/posts/${post.postId}`, { token: TOKEN })).json();
   assert.equal(authed.post.viewCount, 2); // unchanged by authed read
 });
+
+test("get: returns prev/next neighbours carrying just postId and title", async () => {
+  const { post: older } = await (await createPost({ title: "NavOlder", content: "c" })).json();
+  await new Promise((r) => setTimeout(r, 5)); // distinct createdAt
+  const { post: middle } = await (await createPost({ title: "NavMiddle", content: "c" })).json();
+  await new Promise((r) => setTimeout(r, 5));
+  const { post: newer } = await (await createPost({ title: "NavNewer", content: "c" })).json();
+
+  const data = await (await api("GET", `/api/posts/${middle.postId}`)).json();
+  assert.deepEqual(data.prev, { postId: older.postId, title: "NavOlder" });
+  assert.deepEqual(data.next, { postId: newer.postId, title: "NavNewer" });
+});
+
+test("get: neighbours skip drafts and not-yet-due scheduled posts", async () => {
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  const { post: first } = await (await createPost({ title: "NavEdgeA", content: "c" })).json();
+  await new Promise((r) => setTimeout(r, 5));
+  const { post: draft } = await (
+    await createPost({ title: "NavEdgeDraft", content: "c", status: "draft" })
+  ).json();
+  await new Promise((r) => setTimeout(r, 5));
+  const { post: sched } = await (
+    await createPost({ title: "NavEdgeSched", content: "c", publishAt: future })
+  ).json();
+  await new Promise((r) => setTimeout(r, 5));
+  const { post: last } = await (await createPost({ title: "NavEdgeB", content: "c" })).json();
+
+  // The unpublished pair sitting between them is never linked to, from either side.
+  const fromFirst = await (await api("GET", `/api/posts/${first.postId}`)).json();
+  assert.deepEqual(fromFirst.next, { postId: last.postId, title: "NavEdgeB" });
+  const fromLast = await (await api("GET", `/api/posts/${last.postId}`)).json();
+  assert.deepEqual(fromLast.prev, { postId: first.postId, title: "NavEdgeA" });
+
+  // An admin previewing an unpublished post still walks the public set only.
+  for (const hidden of [draft, sched]) {
+    const view = await (await api("GET", `/api/posts/${hidden.postId}`, { token: TOKEN })).json();
+    assert.equal(view.prev.postId, first.postId, `${hidden.title} prev`);
+    assert.equal(view.next.postId, last.postId, `${hidden.title} next`);
+  }
+});
+
 
 // === Media: GridFS serving, Range, lifecycle cleanup ===
 test("media: stored in GridFS and served with correct headers + Range", async () => {

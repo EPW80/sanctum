@@ -1,4 +1,9 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Theme-independent tokens. */
+html {
+  --on-error: #fff;
+  --dialog-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.45);
+}
 html[data-theme="light"] {
   --bg: #fafaf8;
   --bg-surface: #f2f1ee;
@@ -8,6 +13,8 @@ html[data-theme="light"] {
   --accent-soft: #e8e8e6;
   --border: #e5e5e3;
   --surface-hover: #eaeae7;
+  --drizzle-tint: #9fb4c7;
+  --drizzle-bg: var(--bg);
   --shadow: rgba(0, 0, 0, 0.06);
   --overlay: rgba(250, 250, 248, 0.85);
   --error: #c0392b;
@@ -67,6 +74,38 @@ html[data-theme="dark"] {
   --tip-coin-2: #7d93a8;
   --tip-coin-3: #dfe9f1;
   --tip-coin-soft: #6d8296;
+}
+/* Moon palette per design_handoff_sanctum_ui/README.md. --accent/--shadow and
+   the --tip-* sheet family aren't in that table: they follow the dark block,
+   with the coin hues set to the moon values the table does fix. */
+html[data-theme="moon"] {
+  --bg: #0d1220;
+  --bg-surface: #141a2c;
+  --ink: #ece8da;
+  --ink-dim: #8c92a6;
+  --accent: #ece8da;
+  --accent-soft: #1f2639;
+  --border: #232b40;
+  --surface-hover: #1a2134;
+  --drizzle-tint: #e9e2c8;
+  --drizzle-bg: var(--bg);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --overlay: rgba(13, 18, 32, 0.82);
+  --error: #e07a6a;
+  --success: #9cc7a4;
+  --tip-ink: var(--ink);
+  --tip-muted: var(--ink-dim);
+  --tip-faint: #6b6b6b;
+  --tip-line: var(--border);
+  --tip-field: var(--bg-surface);
+  --tip-sheet-bg: #141a2c;
+  --tip-sheet-border: #262e46;
+  --tip-sheet-shadow: 0 34px 90px -30px rgba(0, 0, 0, 0.85);
+  --tip-overlay: rgba(0, 0, 0, 0.58);
+  --tip-coin: #e9e2c8;
+  --tip-coin-2: #c7c0a2;
+  --tip-coin-3: #f4f0df;
+  --tip-coin-soft: #a9a48f;
 }
 /* Sun mode runs on the light palette with a warm sky painted behind it, so the
    tip sheet gets warm tokens of its own. Scoped to --tip-* on purpose: the rest

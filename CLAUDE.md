@@ -39,6 +39,7 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 
 API endpoints:
 ├── GET    /api/posts             — list posts (public, strips media data)
+├── GET    /api/counts            — per-category totals of public posts (board tab counts)
 ├── GET    /api/posts/:id         — get single post (public)
 ├── POST   /api/posts             — create post (auth required)
 ├── PUT    /api/posts/:id         — update post (auth required)
@@ -58,6 +59,7 @@ Clean, minimal, typographic. Neutral palette, generous whitespace, flat cards wi
 
 - Light theme: near-white bg (`#fafaf8`), dark ink (`#1a1a1a`)
 - Dark theme: deep neutral (`#111111` bg, `#e5e5e3` ink)
+- Moon theme: deep navy (`#0d1220` bg, `#ece8da` ink)
 - All colors via CSS variables — never hardcode hex in component styles
 - Transitions: 0.2–0.3s ease for interactions
 
@@ -69,7 +71,7 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 
 - IMPORTANT: No build step and no bundler. CSS lives in `public/css`, JS in `public/js` as native ES modules. Keep modules small (aim < 300 lines), keep imports acyclic (views never import the router; leaf modules like `utils`/`markdown`/`board-params` must not touch the DOM at import time), and keep `index.html` to markup.
 - Server config reaches the client only through the `#sanctum-config` JSON block that `serveIndex` fills in. There is no inline script, so the CSP is `script-src 'self'` — don't add one.
-- All visual styling uses CSS custom properties (`--bg`, `--ink`, `--accent`, etc.). Both themes override the same variables.
+- All visual styling uses CSS custom properties (`--bg`, `--ink`, `--accent`, etc.). All themes override the same variables.
 - Uploads are sent as base64 data URIs, then stored in GridFS by the server. Max 12MB per file, max 10 per post.
 - All user content rendered via `escHtml()` for XSS safety — never inject raw user content.
 - Confirm dialogs required before any destructive action (delete post).
