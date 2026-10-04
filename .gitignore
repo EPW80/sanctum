@@ -1,3 +1,5 @@
 node_modules/
 .env
 .mongo-data/
+test-results/
+playwright-report/
