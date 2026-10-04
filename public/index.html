@@ -34,6 +34,7 @@
     <link rel="modulepreload" href="/js/drizzle.js" />
     <link rel="modulepreload" href="/js/main.js" />
     <link rel="modulepreload" href="/js/markdown.js" />
+    <link rel="modulepreload" href="/js/moon.js" />
     <link rel="modulepreload" href="/js/post.js" />
     <link rel="modulepreload" href="/js/router.js" />
     <link rel="modulepreload" href="/js/state.js" />
@@ -160,6 +161,15 @@
               ☀
             </button>
             <button
+              id="btn-moon-board"
+              class="icon-btn"
+              title="Moon mode"
+              aria-label="Toggle moon mode"
+              aria-pressed="false"
+            >
+              ◐
+            </button>
+            <button
               id="btn-theme-board"
               class="icon-btn"
               title="Toggle theme"
@@ -196,7 +206,7 @@
 
     <!-- Single Post View -->
     <div id="post-view" class="hidden">
-      <!-- Sticky, blurred bar: back to the board on the left, theme on the right -->
+      <!-- Sticky, blurred bar: back to the board on the left, moon/theme on the right -->
       <div class="post-topbar">
         <div class="container">
           <button id="btn-post-back" class="post-back" type="button">
@@ -204,6 +214,15 @@
             <span class="post-back-word">sanctum</span>
           </button>
           <div class="post-topbar-actions">
+            <button
+              id="btn-moon-post"
+              class="icon-btn"
+              title="Moon mode"
+              aria-label="Toggle moon mode"
+              aria-pressed="false"
+            >
+              ◐
+            </button>
             <button
               id="btn-theme-post"
               class="icon-btn"
@@ -234,6 +253,15 @@
               aria-pressed="false"
             >
               ☀
+            </button>
+            <button
+              id="btn-moon-admin"
+              class="icon-btn"
+              title="Moon mode"
+              aria-label="Toggle moon mode"
+              aria-pressed="false"
+            >
+              ◐
             </button>
             <button
               id="btn-theme-admin"

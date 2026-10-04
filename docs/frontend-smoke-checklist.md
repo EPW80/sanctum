@@ -1,7 +1,8 @@
 # Frontend smoke checklist
 
-Run before and after each phase of the frontend split. Do it once in **dark** and
-once in **light**, with the browser console open — any error or CSP violation is a fail.
+Run before and after each phase of the frontend split. Do it once in **dark**,
+once in **light** and once in **moon**, with the browser console open — any error
+or CSP violation is a fail.
 
 Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 
@@ -51,6 +52,7 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 ## Ambient modes
 - [ ] Theme toggle switches and persists
 - [ ] Sun mode on/off; previous theme restored (`sanctum_sun`, `sanctum_sun_prev`)
+- [ ] Moon mode on/off; previous theme restored (`sanctum_theme` = `moon`, `sanctum_moon_prev`)
 - [ ] Drizzle HUD opens; density/color changes apply and persist (`sanctum_drizzle`)
 
 ## Tip jar (only if Stripe is configured)
