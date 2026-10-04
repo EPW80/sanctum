@@ -171,19 +171,27 @@
         </div>
       </header>
       <div class="container">
-        <input
-          type="search"
-          id="search-input"
-          class="search-input"
-          placeholder="search…"
-          autocomplete="off"
-          aria-label="search posts"
-        />
-        <nav class="cat-nav" id="cat-nav"></nav>
+        <nav class="cat-nav" id="cat-nav" aria-label="Filter by category"></nav>
+        <div class="search-row">
+          <span class="search-prefix" aria-hidden="true">/</span>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="search the archive"
+            autocomplete="off"
+            aria-label="search posts"
+          />
+          <span id="tag-filter"></span>
+        </div>
         <div id="post-list" class="post-list"></div>
         <div id="board-error" class="error-msg hidden"></div>
       </div>
-      <footer><div class="container">sanctum</div></footer>
+      <footer>
+        <div class="container">
+          <a class="footer-link" href="#/admin">sanctum</a>
+        </div>
+      </footer>
     </div>
 
     <!-- Single Post View -->

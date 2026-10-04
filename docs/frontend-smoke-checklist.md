@@ -12,11 +12,14 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
       reload → theme is light and `sanctum_theme` now exists
 
 ## Board
-- [ ] Posts render with category, date, excerpt
-- [ ] Category pill filters; "all" resets; URL hash updates
-- [ ] Search filters as you type; clearing restores the list
-- [ ] Tag chip click filters by tag
-- [ ] "Load more" appends the next page (if >1 page)
+- [ ] Posts render grouped under month headings; each row shows category · date ·
+      read time, title, excerpt, tags and an 88px thumbnail (when media exists)
+- [ ] Category tabs show counts and scroll sideways; a tab filters; "all" resets; URL hash updates
+- [ ] `/ search the archive` filters as you type; clearing restores the list
+- [ ] Tag chip click filters by tag; a "#tag ✕" pill sits in the search row while the filter is on; ✕ clears it
+- [ ] "Load more" appends the next page under the right month heading (if >1 page)
+- [ ] Empty list shows "no matches" (search/tag active) or "nothing here yet"
+- [ ] Footer "sanctum" link opens `#/admin`
 - [ ] Reloading a filtered URL (`#/?category=…&q=…`) restores the filter
 
 ## Post view
