@@ -50,6 +50,49 @@ export function readingTime(text) {
   return `${Math.max(1, Math.round(words / 200))} min read`;
 }
 
+// Seconds → "m:ss" (or "h:mm:ss" past an hour) for the audio card's duration and
+// position. Missing, unknown, infinite or negative durations read as "--:--", so a
+// track whose metadata never loads still shows a sane placeholder.
+export function clockTime(seconds) {
+  if (seconds === null || seconds === undefined || seconds === "") return "--:--";
+  const s = Number(seconds);
+  if (!isFinite(s) || s < 0) return "--:--";
+  const total = Math.floor(s);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+// Group posts under lowercase month labels ("september 2026"), in the order the
+// months first appear, keeping each group's posts in input order. Pure over the
+// whole list, so re-running it after "load more" appends a page merges new posts
+// into the last heading when they're from the same month (and folds relevance-
+// sorted search results back together too). Posts without a usable createdAt are
+// skipped rather than dropped into a bogus heading.
+export function groupByMonth(posts) {
+  const groups = [];
+  const byKey = new Map();
+  for (const p of posts || []) {
+    const d = new Date(p && p.createdAt);
+    if (isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    let g = byKey.get(key);
+    if (!g) {
+      g = {
+        month: d
+          .toLocaleDateString("en-US", { month: "long", year: "numeric" })
+          .toLowerCase(),
+        posts: [],
+      };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    g.posts.push(p);
+  }
+  return groups;
+}
+
 export function mediaTypeHtml(type, src, context) {
   if (!type) return "";
   const full = context === "full";

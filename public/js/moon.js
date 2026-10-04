@@ -18,7 +18,7 @@ export function moonPrevTheme() {
 
 export function setMoonButtons() {
   document
-    .querySelectorAll("#btn-moon-board, #btn-moon-admin")
+    .querySelectorAll("#btn-moon-board, #btn-moon-admin, #btn-moon-post")
     .forEach((b) => {
       b.classList.toggle("is-active", isMoonOn());
       b.setAttribute("aria-pressed", String(isMoonOn()));

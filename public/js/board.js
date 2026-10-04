@@ -2,21 +2,48 @@ import { state } from "./state.js";
 import { api } from "./api.js";
 import { CATEGORIES } from "./config.js";
 import { boardHash } from "./board-params.js";
-import { escHtml, escAttr, formatDate, mediaTypeHtml } from "./utils.js";
+import {
+  escHtml,
+  escAttr,
+  groupByMonth,
+  mediaTypeHtml,
+  readingTime,
+} from "./utils.js";
 import { stripMarkdown } from "./markdown.js";
 
 // === Board ===
+
+// Tabs row: "all" plus one per category, each followed by its post count from
+// GET /api/counts. When counts haven't loaded (or the endpoint failed) the tabs
+// still render, just without numbers.
 function renderCategoryNav() {
   const nav = document.getElementById("cat-nav");
-  const pills = [
-    `<button class="cat-pill${!state.category ? " active" : ""}" data-cat="">all</button>`,
-  ];
-  CATEGORIES.forEach((c) => {
-    pills.push(
-      `<button class="cat-pill${state.category === c ? " active" : ""}" data-cat="${escAttr(c)}">${escHtml(c)}</button>`,
-    );
-  });
-  nav.innerHTML = pills.join("");
+  const tab = (cat, label) => {
+    const n = state.counts ? state.counts[cat || "all"] : null;
+    return `<button type="button" class="cat-tab${state.category === cat ? " active" : ""}" data-cat="${escAttr(cat || "")}">
+      <span>${escHtml(label)}</span>${n != null ? `<span class="cat-count">${n}</span>` : ""}
+    </button>`;
+  };
+  nav.innerHTML = tab(null, "all") + CATEGORIES.map((c) => tab(c, c)).join("");
+}
+
+async function fetchCounts() {
+  try {
+    const data = await api("GET", "/counts");
+    state.counts = data.counts || null;
+  } catch (err) {
+    console.error("loadCounts:", err);
+    state.counts = null;
+  }
+}
+
+// "#tag ✕" pill at the right end of the search row. It sits there — not above
+// the list — so the active filter stays visible while scrolling.
+function renderTagFilter() {
+  const el = document.getElementById("tag-filter");
+  el.innerHTML = state.tag
+    ? `<a class="tag-pill" href="${escAttr(boardHash(state.q, state.category, null))}" aria-label="Clear tag filter">#${escHtml(state.tag)} <span aria-hidden="true">✕</span></a>`
+    : "";
 }
 
 function filterCat(cat) {
@@ -35,6 +62,8 @@ async function fetchPosts(append) {
   errEl.classList.add("hidden");
   state.loadingMore = true;
   try {
+    // Tab counts refresh with each fresh list; on "load more" they stay as-is.
+    if (!append) await fetchCounts();
     const params = new URLSearchParams();
     if (state.category) params.set("category", state.category);
     if (state.tag) params.set("tag", state.tag);
@@ -60,56 +89,66 @@ async function fetchPosts(append) {
     state.loadingMore = false;
   }
   renderCategoryNav();
+  renderTagFilter();
   renderPostList();
+}
+
+const monthDay = (ts) =>
+  new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+function postRow(p) {
+  const excerpt = stripMarkdown(p.content || "")
+    .slice(0, 180)
+    .replace(/\n/g, " ");
+  const thumb = p.mediaThumbnail
+    ? mediaTypeHtml(p.mediaThumbnail.type, p.mediaThumbnail.url, "thumb")
+    : "";
+  const tagsHtml =
+    p.tags && p.tags.length
+      ? `<div class="card-tags">${p.tags
+          .slice(0, 4)
+          .map((t) => `<span class="card-tag">#${escHtml(t)}</span>`)
+          .join("")}</div>`
+      : "";
+  return `<a class="post-card" href="#/post/${escAttr(p.postId)}">
+    <div class="post-card-main">
+      <div class="post-meta">
+        <span class="cat-badge">${escHtml(p.category)}</span>
+        <span aria-hidden="true">·</span>
+        <span>${escHtml(monthDay(p.createdAt))}</span>
+        <span aria-hidden="true">·</span>
+        <span>${escHtml(readingTime(p.content || ""))}</span>
+      </div>
+      <div class="post-title">${escHtml(p.title)}</div>
+      <div class="post-excerpt">${escHtml(excerpt)}</div>
+      ${tagsHtml}
+    </div>
+    ${thumb}
+  </a>`;
 }
 
 function renderPostList() {
   const el = document.getElementById("post-list");
-  const posts = state.posts;
-  const filterBar = state.tag
-    ? `<div class="filter-bar">tagged <strong>#${escHtml(state.tag)}</strong> <a class="filter-clear" href="${boardHash(state.q, state.category, null)}">✕ clear</a></div>`
-    : "";
-  if (!posts.length) {
-    el.innerHTML =
-      filterBar +
-      `<div class="empty-msg">${state.q || state.tag ? "no matches" : "nothing here yet"}</div>`;
+  // Grouping is recomputed from the full list on every render — including after
+  // "load more" — so a new page's posts join the last month heading when they're
+  // from the same month.
+  const groups = groupByMonth(state.posts);
+  if (!groups.length) {
+    el.innerHTML = `<div class="empty-msg">${state.q || state.tag ? "no matches" : "nothing here yet"}</div>`;
     return;
   }
-  const cards = posts
-    .map((p) => {
-      const excerpt = stripMarkdown(p.content || "")
-        .slice(0, 180)
-        .replace(/\n/g, " ");
-      const thumb = p.mediaThumbnail
-        ? mediaTypeHtml(
-            p.mediaThumbnail.type,
-            p.mediaThumbnail.url,
-            "thumb",
-          )
-        : "";
-      const tagsHtml =
-        p.tags && p.tags.length
-          ? `<div class="card-tags">${p.tags
-              .slice(0, 4)
-              .map((t) => `<span class="tag-chip">#${escHtml(t)}</span>`)
-              .join("")}</div>`
-          : "";
-      return `<a class="post-card" href="#/post/${escAttr(p.postId)}">
-    <div class="post-meta">
-      <span class="cat-badge">${escHtml(p.category)}</span>
-      <span>${formatDate(p.createdAt)}</span>
-    </div>
-    <div class="post-title">${escHtml(p.title)}</div>
-    <div class="post-excerpt">${escHtml(excerpt)}</div>
-    ${tagsHtml}
-    ${thumb}
-  </a>`;
-    })
+  const body = groups
+    .map(
+      (g) =>
+        `<div class="month-heading">${escHtml(g.month)}</div>${g.posts
+          .map(postRow)
+          .join("")}`,
+    )
     .join("");
   const more = state.hasMore
     ? `<button id="load-more" class="btn load-more-btn" type="button">${state.loadingMore ? "loading…" : "load more"}</button>`
     : "";
-  el.innerHTML = filterBar + cards + more;
+  el.innerHTML = body + more;
   const lm = document.getElementById("load-more");
   if (lm) lm.addEventListener("click", () => fetchPosts(true));
 }
@@ -124,8 +163,8 @@ export function initBoard() {
     }, 250);
   });
   document.getElementById("cat-nav").addEventListener("click", (e) => {
-    const pill = e.target.closest(".cat-pill");
-    if (!pill) return;
-    filterCat(pill.dataset.cat || null);
+    const tab = e.target.closest(".cat-tab");
+    if (!tab) return;
+    filterCat(tab.dataset.cat || null);
   });
 }
