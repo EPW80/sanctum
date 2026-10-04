@@ -3,25 +3,40 @@ import { setToken, saveSession, clearSession } from "./auth.js";
 import { escHtml, escAttr, formatDate, formatDateTime, postPublishState } from "./utils.js";
 import { initCompose, hideCompose, editPost, confirmDeletePost } from "./compose.js";
 
+const $ = (id) => document.getElementById(id);
+
+// Status filter tabs: [key, label]. Keys match postPublishState().
+const FILTERS = [
+  ["all", "all"],
+  ["published", "published"],
+  ["draft", "drafts"],
+  ["scheduled", "scheduled"],
+];
+let adminFilter = "all";
+let adminPosts = [];
+
 // === Admin Auth ===
+function showLoginError(show) {
+  const errEl = $("admin-login-error");
+  errEl.textContent = "invalid token";
+  errEl.classList.toggle("hidden", !show);
+}
+
 async function adminAuth(e) {
   e.preventDefault();
-  const input = document.getElementById("admin-token-input");
-  const errEl = document.getElementById("admin-login-error");
-  errEl.classList.add("hidden");
-  const token = input.value.trim();
-  if (!token) return false;
+  showLoginError(false);
+  const token = $("admin-token-input").value.trim();
+  if (!token) return showLoginError(true);
   setToken(token);
   try {
     await api("GET", "/auth/check");
     saveSession();
+    $("admin-token-input").value = "";
     showAdminPanel();
   } catch {
     clearSession();
-    errEl.textContent = "invalid token";
-    errEl.classList.remove("hidden");
+    showLoginError(true);
   }
-  return false;
 }
 
 function adminLogout() {
@@ -29,69 +44,100 @@ function adminLogout() {
   location.hash = "#/";
 }
 
+export function showAdminLogin() {
+  $("form-admin-login").classList.remove("hidden");
+  $("admin-panel").classList.add("hidden");
+  $("btn-admin-logout").classList.add("hidden");
+}
+
 export async function showAdminPanel() {
-  document.getElementById("admin-login").classList.add("hidden");
-  document.getElementById("admin-panel").classList.remove("hidden");
+  $("form-admin-login").classList.add("hidden");
+  $("admin-panel").classList.remove("hidden");
+  $("btn-admin-logout").classList.remove("hidden");
   hideCompose();
   await loadAdminPosts();
 }
 
+// The list endpoint pages at 50, so follow the cursor until every post (drafts and
+// scheduled included) is in hand — the status tabs count the whole set.
 async function loadAdminPosts() {
   try {
-    const data = await api("GET", "/posts?status=all");
-    renderAdminPosts(data.posts || []);
+    const all = [];
+    let before = null;
+    do {
+      const qs = `status=all&limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+      const data = await api("GET", `/posts?${qs}`);
+      all.push(...(data.posts || []));
+      before = data.hasMore ? data.nextCursor : null;
+    } while (before);
+    adminPosts = all;
   } catch (err) {
     console.error("loadAdminPosts:", err);
-    renderAdminPosts([]);
+    adminPosts = [];
   }
+  renderAdmin();
 }
 
-function renderAdminPosts(posts) {
-  const el = document.getElementById("admin-post-list");
-  if (!posts.length) {
-    el.innerHTML = `<div class="empty-msg" style="padding:40px 0">no posts yet</div>`;
+function renderAdmin() {
+  const counts = { all: adminPosts.length, published: 0, draft: 0, scheduled: 0 };
+  const rows = adminPosts.map((p) => ({ p, st: postPublishState(p) }));
+  rows.forEach((r) => counts[r.st]++);
+
+  $("admin-tabs").innerHTML = FILTERS.map(
+    ([key, label]) =>
+      `<button type="button" class="cat-tab${key === adminFilter ? " active" : ""}" data-filter="${key}" aria-pressed="${key === adminFilter}">${label}<span class="cat-count">${counts[key]}</span></button>`,
+  ).join("");
+
+  const shown = adminFilter === "all" ? rows : rows.filter((r) => r.st === adminFilter);
+  const el = $("admin-post-list");
+  if (!shown.length) {
+    el.innerHTML = `<div class="empty-msg admin-empty">${adminPosts.length ? "nothing here" : "no posts yet"}</div>`;
     return;
   }
-  el.innerHTML = posts
-    .map((p) => {
-      const st = postPublishState(p);
-      const badge =
-        st === "draft"
-          ? `<span class="status-badge status-draft">draft</span>`
-          : st === "scheduled"
-            ? `<span class="status-badge status-scheduled">scheduled · ${escHtml(formatDateTime(p.publishAt))}</span>`
-            : "";
-      return `
-  <div class="admin-post-item">
-    <div class="admin-post-info">
-      <h3>${escHtml(p.title)}</h3>
-      <span>${escHtml(p.category)} · ${formatDate(p.createdAt)}${badge ? " · " : ""}${badge}</span>
+  el.innerHTML = shown.map(rowHtml).join("");
+}
+
+function rowHtml({ p, st }) {
+  const when =
+    st === "draft"
+      ? `draft · ${formatDate(p.createdAt)}`
+      : st === "scheduled"
+        ? `goes live ${formatDateTime(p.publishAt)}`
+        : formatDate(p.createdAt);
+  const id = escAttr(p.postId);
+  return `
+  <div class="admin-row">
+    <span class="status-dot is-${st}" title="${st}"></span>
+    <button type="button" class="admin-row-main" data-action="edit" data-postid="${id}">
+      <span class="admin-row-title">${escHtml(p.title)}</span>
+      <span class="admin-row-meta">${escHtml(p.category)} · ${escHtml(when)}</span>
+    </button>
+    <div class="admin-row-actions">
+      <button type="button" class="ghost-btn" data-action="edit" data-postid="${id}">edit</button>
+      <button type="button" class="ghost-btn ghost-btn-danger" data-action="delete" data-postid="${id}">delete</button>
     </div>
-    <div class="admin-post-actions">
-      <button class="btn btn-sm" data-action="edit" data-postid="${escAttr(p.postId)}">edit</button>
-      <button class="btn btn-sm btn-danger" data-action="delete" data-postid="${escAttr(p.postId)}">delete</button>
-    </div>
-  </div>
-`;
-    })
-    .join("");
+  </div>`;
 }
 
 export function initAdmin() {
   initCompose(loadAdminPosts);
-  document
-    .getElementById("btn-admin-logout")
-    .addEventListener("click", adminLogout);
-  document
-    .getElementById("form-admin-login")
-    .addEventListener("submit", adminAuth);
-  document
-    .getElementById("admin-post-list")
-    .addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-action]");
-      if (!btn) return;
-      const id = btn.dataset.postid;
-      if (btn.dataset.action === "edit") editPost(id);
-      else if (btn.dataset.action === "delete") confirmDeletePost(id);
-    });
+  $("btn-admin-logout").addEventListener("click", adminLogout);
+  $("form-admin-login").addEventListener("submit", adminAuth);
+  $("admin-token-input").addEventListener("input", () => showLoginError(false));
+  $("admin-tabs").addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-filter]");
+    if (!tab) return;
+    adminFilter = tab.dataset.filter;
+    renderAdmin();
+  });
+  $("admin-post-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const id = btn.dataset.postid;
+    if (btn.dataset.action === "edit") editPost(id);
+    else if (btn.dataset.action === "delete") {
+      const post = adminPosts.find((p) => p.postId === id);
+      confirmDeletePost(id, post ? post.title : "");
+    }
+  });
 }

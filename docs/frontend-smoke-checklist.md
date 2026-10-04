@@ -39,14 +39,29 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 - [ ] Admin previewing a draft or future-scheduled post sees the "not publicly visible" banner
 
 ## Admin
-- [ ] `#/admin` shows login; wrong token is rejected; correct token opens panel
-- [ ] Post list shows published / draft / scheduled badges
-- [ ] Create post (title, category, content, tags) → appears on board
-- [ ] Upload an image → thumbnail shows; remove it works
+- [ ] `#/admin` shows the login card (no "log out" pill yet); a wrong token shows
+      "invalid token", which clears as you type; the correct token opens the panel
+- [ ] Post list: status dot per row (green published, hollow draft, tinted scheduled);
+      meta reads "category · date", "category · draft · date" or "category · goes live …"
+- [ ] Filter tabs all / published / drafts / scheduled show counts and filter the rows
+      (counts cover every post, not just the first page)
+- [ ] "+ new post" and edit (button or title) swap the list for the full compose view;
+      "← posts" returns to the list
+- [ ] Save label follows the status select: publish / save (editing a live post) /
+      save draft / schedule; "schedule" shows the "goes live" row
+- [ ] Saving empty → "title is required" / "content is required" / "pick a valid publish
+      date/time"; the message clears as soon as any field is edited
+- [ ] write / preview toggle: preview renders the markdown (headings, quotes, lists)
+- [ ] Upload an image → 72px tile shows and the counter reads n/10; ✕ removes it;
+      at 10 the "+ media" tile disappears
+- [ ] Create post (title, category, content, `#tags`) → appears on board, tags without "#"
 - [ ] Edit an existing post (incl. legacy media) → changes saved
 - [ ] Save as draft and as scheduled → hidden from public board
-- [ ] Delete shows the confirm dialog; cancel keeps the post; confirm removes it
-- [ ] Logout clears the session (`sessionStorage.sanctum_admin_token` gone)
+- [ ] Delete (row or "delete this post" in compose) shows the confirm card: "Delete this
+      post?", the saved title in italic quotes, "keep it" focused and a solid "delete"
+- [ ] "keep it", Escape and a click on the blurred backdrop all cancel; a click inside
+      the card doesn't; confirm removes the post and, from compose, returns to the list
+- [ ] "log out" clears the session (`sessionStorage.sanctum_admin_token` gone)
 
 ## Ambient modes
 - [ ] Theme toggle switches and persists

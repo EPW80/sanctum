@@ -28,6 +28,7 @@
     <link rel="modulepreload" href="/js/auth.js" />
     <link rel="modulepreload" href="/js/board-params.js" />
     <link rel="modulepreload" href="/js/board.js" />
+    <link rel="modulepreload" href="/js/compose-media.js" />
     <link rel="modulepreload" href="/js/compose.js" />
     <link rel="modulepreload" href="/js/config.js" />
     <link rel="modulepreload" href="/js/confirm.js" />
@@ -222,9 +223,12 @@
 
     <!-- Admin View -->
     <div id="admin-view" class="hidden">
-      <header>
-        <div class="container">
-          <h1><a href="#/">sanctum</a></h1>
+      <header class="admin-header">
+        <div class="container admin-container">
+          <div class="admin-brand">
+            <h1><a href="#/">sanctum</a></h1>
+            <span class="admin-brand-label">admin</span>
+          </div>
           <div class="header-actions">
             <button
               id="btn-sun-admin"
@@ -245,111 +249,139 @@
             </button>
             <button
               id="btn-admin-logout"
-              class="icon-btn"
-              title="Log out"
-              aria-label="Log out"
+              class="admin-logout hidden"
+              type="button"
             >
-              ✕
+              log out
             </button>
           </div>
         </div>
       </header>
-      <div class="container">
+      <div class="container admin-container">
         <!-- Admin login -->
-        <div id="admin-login" class="admin-login">
+        <form id="form-admin-login" class="admin-login">
           <h2>admin</h2>
-          <form id="form-admin-login">
-            <input
-              type="password"
-              id="admin-token-input"
-              placeholder="enter token"
-              autocomplete="off"
-            />
-            <div id="admin-login-error" class="error-msg hidden"></div>
-            <button
-              type="submit"
-              class="btn btn-primary"
-              style="width: 100%; margin-top: 4px"
-            >
-              enter
-            </button>
-          </form>
-        </div>
-        <!-- Admin panel (shown after auth) -->
+          <p class="admin-login-hint">Paste your token to write.</p>
+          <input
+            type="password"
+            id="admin-token-input"
+            placeholder="enter token"
+            autocomplete="off"
+            aria-label="admin token"
+          />
+          <div id="admin-login-error" class="admin-login-error hidden"></div>
+          <button type="submit" class="pill-btn pill-btn-primary admin-login-btn">
+            enter
+          </button>
+        </form>
+        <!-- Admin panel (shown after auth): the post list, or the compose view -->
         <div id="admin-panel" class="hidden">
-          <div class="admin-toolbar">
-            <h2>posts</h2>
-            <button id="btn-new-post" class="btn btn-primary">
-              + new post
-            </button>
+          <div id="admin-list-view">
+            <div class="admin-toolbar">
+              <h2>posts</h2>
+              <button
+                id="btn-new-post"
+                class="pill-btn pill-btn-primary"
+                type="button"
+              >
+                + new post
+              </button>
+            </div>
+            <nav
+              id="admin-tabs"
+              class="cat-nav admin-tabs"
+              aria-label="Filter posts by status"
+            ></nav>
+            <div id="admin-post-list"></div>
           </div>
-          <div id="admin-post-list"></div>
-          <!-- Compose form (inline, shown/hidden) -->
-          <div id="compose-section" class="compose-section hidden">
-            <h2 id="compose-title">new post</h2>
-            <div class="form-group">
-              <label for="compose-post-title">title</label>
-              <input
-                type="text"
-                id="compose-post-title"
-                maxlength="200"
-                placeholder="post title"
-              />
+
+          <div id="compose-section" class="compose hidden">
+            <div class="compose-bar">
+              <button id="btn-cancel-compose" class="compose-back" type="button">
+                <span aria-hidden="true">&larr;</span> posts
+                <span class="compose-crumb">/ <span id="compose-title">new post</span></span>
+              </button>
+              <div class="compose-bar-actions">
+                <select
+                  id="compose-status"
+                  class="pill-select"
+                  aria-label="visibility"
+                >
+                  <option value="now">publish now</option>
+                  <option value="draft">save as draft</option>
+                  <option value="schedule">schedule</option>
+                </select>
+                <button
+                  id="btn-save"
+                  class="pill-btn pill-btn-primary compose-save"
+                  type="button"
+                >
+                  publish
+                </button>
+              </div>
             </div>
-            <div class="form-group">
-              <label for="compose-category">category</label>
-              <select id="compose-category"></select>
-            </div>
-            <div class="form-group">
-              <label for="compose-tags">tags</label>
+            <label id="compose-schedule-row" class="compose-schedule hidden">
+              goes live
+              <input type="datetime-local" id="compose-publish-at" />
+            </label>
+            <input
+              type="text"
+              id="compose-post-title"
+              class="compose-title-input"
+              maxlength="200"
+              placeholder="Untitled"
+              aria-label="title"
+            />
+            <div class="compose-meta">
+              <select
+                id="compose-category"
+                class="pill-select pill-select-plain"
+                aria-label="category"
+              ></select>
               <input
                 type="text"
                 id="compose-tags"
-                placeholder="comma, separated, tags"
+                class="compose-tags"
+                placeholder="#tags, comma separated"
                 autocomplete="off"
+                aria-label="tags"
               />
             </div>
-            <div class="form-group">
-              <label for="compose-status">visibility</label>
-              <select id="compose-status">
-                <option value="now">publish now</option>
-                <option value="draft">save as draft</option>
-                <option value="schedule">schedule</option>
-              </select>
-              <input
-                type="datetime-local"
-                id="compose-publish-at"
-                class="hidden"
-                style="margin-top: 8px"
-              />
+            <div class="compose-mode" role="group" aria-label="editor mode">
+              <button type="button" data-mode="write" aria-pressed="true">
+                write
+              </button>
+              <button type="button" data-mode="preview" aria-pressed="false">
+                preview
+              </button>
             </div>
-            <div class="form-group">
-              <label for="compose-content">content</label>
+            <div id="compose-write">
               <textarea
                 id="compose-content"
+                class="compose-textarea"
                 placeholder="write something..."
+                aria-label="content"
               ></textarea>
-            </div>
-            <div class="form-group">
-              <label>media</label>
-              <div class="media-upload-area" id="media-upload-area">
-                click to upload images, audio, or video (max 12MB each)
+              <div class="compose-hint">
+                markdown · ## heading · &gt; quote · - list · **bold** · *italic*
               </div>
-              <input
-                type="file"
-                id="media-file-input"
-                class="hidden"
-                accept="image/*,audio/*,video/*"
-                multiple
-              />
-              <div class="media-preview-strip" id="media-preview"></div>
             </div>
-            <div id="compose-error" class="error-msg hidden"></div>
-            <div class="form-actions">
-              <button id="btn-save" class="btn btn-primary">save</button>
-              <button id="btn-cancel-compose" class="btn">cancel</button>
-              <button class="btn btn-danger" id="compose-delete-btn">
-                delete
+            <div
+              id="compose-preview"
+              class="post-full-content compose-preview hidden"
+            ></div>
+            <div class="compose-media" id="media-preview"></div>
+            <input
+              type="file"
+              id="media-file-input"
+              class="hidden"
+              accept="image/*,audio/*,video/*"
+              multiple
+            />
+            <div id="compose-error" class="compose-error hidden" role="alert"></div>
+            <div id="compose-delete-row" class="compose-delete hidden">
+              <button id="compose-delete-btn" class="compose-delete-btn" type="button">
+                delete this post
               </button>
             </div>
           </div>
@@ -359,11 +391,21 @@
 
     <!-- Confirm Dialog -->
     <div id="confirm-overlay" class="confirm-overlay hidden">
-      <div class="confirm-box">
-        <p id="confirm-msg"></p>
-        <div class="form-actions">
-          <button class="btn btn-danger" id="confirm-yes">yes</button>
-          <button id="btn-confirm-cancel" class="btn">cancel</button>
+      <div
+        class="confirm-box"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-heading"
+        aria-describedby="confirm-msg"
+      >
+        <h3 id="confirm-heading" class="confirm-heading">Delete this post?</h3>
+        <p id="confirm-msg" class="confirm-msg">
+          <span id="confirm-quote" class="confirm-quote"></span>
+          <span id="confirm-text"></span>
+        </p>
+        <div class="confirm-actions">
+          <button type="button" id="btn-confirm-cancel" class="pill-btn confirm-keep">keep it</button>
+          <button type="button" id="confirm-yes" class="pill-btn confirm-delete">delete</button>
         </div>
       </div>
     </div>

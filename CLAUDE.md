@@ -29,6 +29,7 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 ├── main.js               entry: imports, hashchange → route(), calls each init*()
 ├── router.js             route(): shows a view, calls its loader
 ├── board.js post.js admin.js compose.js tip.js   views (each owns its listeners via init*())
+├── compose-media.js      compose's write/preview toggle + media tiles (imported by compose.js only)
 ├── drizzle.js sun.js     ambient canvases; sun.js also owns sun mode (isSunOn/toggleSun)
 ├── theme.js theme-init.js confirm.js
 ├── board-params.js       parseBoardParams / boardHash (hash <-> filter state)
