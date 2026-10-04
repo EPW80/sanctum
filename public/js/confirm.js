@@ -1,24 +1,75 @@
 // === Confirm Dialog ===
-let confirmCallback = null;
+// A modal card on a blurred overlay. Cancel, Escape and a click on the backdrop
+// all dismiss it; only the confirm button runs the callback.
+const $ = (id) => document.getElementById(id);
 
-export function showConfirm(msg, onConfirm) {
-  document.getElementById("confirm-msg").textContent = msg;
+let confirmCallback = null;
+let returnFocus = null;
+let previousOverflow = "";
+let previousInert = [];
+
+function setBackgroundBlocked(blocked) {
+  if (blocked) {
+    previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    previousInert = ["board-view", "post-view", "admin-view", "drizzle-ui", "sun-hud", "moon-hud"]
+      .map((id) => document.getElementById(id)).filter(Boolean)
+      .map((element) => ({ element, inert: element.inert }));
+    previousInert.forEach(({ element }) => { element.inert = true; });
+  } else {
+    document.body.style.overflow = previousOverflow;
+    previousInert.forEach(({ element, inert }) => { element.inert = inert; });
+    previousInert = [];
+  }
+}
+
+// opts: { heading, quote, text, confirmLabel }. `quote` (e.g. a post title) is
+// shown in italic quotes before `text`. Everything goes in via textContent.
+export function showConfirm(opts, onConfirm) {
+  const { heading = "Are you sure?", quote = "", text = "", confirmLabel = "delete" } = opts;
+  $("confirm-heading").textContent = heading;
+  $("confirm-quote").textContent = quote ? `“${quote}”` : "";
+  $("confirm-text").textContent = text;
+  $("confirm-yes").textContent = confirmLabel;
   confirmCallback = onConfirm;
-  document.getElementById("confirm-yes").onclick = async () => {
-    const cb = confirmCallback;
-    closeConfirm();
-    if (cb) await cb();
-  };
-  document.getElementById("confirm-overlay").classList.remove("hidden");
+  returnFocus = document.activeElement;
+  setBackgroundBlocked(true);
+  $("confirm-overlay").classList.remove("hidden");
+  // The safe choice takes focus, so an accidental Enter keeps the post.
+  $("btn-confirm-cancel").focus();
 }
 
 export function closeConfirm() {
-  document.getElementById("confirm-overlay").classList.add("hidden");
+  $("confirm-overlay").classList.add("hidden");
+  setBackgroundBlocked(false);
   confirmCallback = null;
+  if (returnFocus && document.contains(returnFocus)) returnFocus.focus();
+  returnFocus = null;
 }
 
+const isOpen = () => !$("confirm-overlay").classList.contains("hidden");
+
 export function initConfirm() {
-  document
-    .getElementById("btn-confirm-cancel")
-    .addEventListener("click", closeConfirm);
+  $("btn-confirm-cancel").addEventListener("click", closeConfirm);
+  $("confirm-yes").addEventListener("click", async () => {
+    const cb = confirmCallback;
+    closeConfirm();
+    if (cb) await cb();
+  });
+  // Only a click that lands on the overlay itself, not one inside the card.
+  $("confirm-overlay").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeConfirm();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!isOpen()) return;
+    if (e.key === "Escape") closeConfirm();
+    // Keep Tab cycling between the two buttons while the dialog is modal.
+    if (e.key === "Tab") {
+      const keep = $("btn-confirm-cancel");
+      const yes = $("confirm-yes");
+      const next = document.activeElement === keep ? yes : keep;
+      e.preventDefault();
+      next.focus();
+    }
+  });
 }

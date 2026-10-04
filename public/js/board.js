@@ -12,6 +12,8 @@ import {
 import { stripMarkdown } from "./markdown.js";
 
 // === Board ===
+let requestVersion = 0;
+let loadingFirstPage = false;
 
 // Tabs row: "all" plus one per category, each followed by its post count from
 // GET /api/counts. When counts haven't loaded (or the endpoint failed) the tabs
@@ -20,7 +22,7 @@ function renderCategoryNav() {
   const nav = document.getElementById("cat-nav");
   const tab = (cat, label) => {
     const n = state.counts ? state.counts[cat || "all"] : null;
-    return `<button type="button" class="cat-tab${state.category === cat ? " active" : ""}" data-cat="${escAttr(cat || "")}">
+    return `<button type="button" class="cat-tab${state.category === cat ? " active" : ""}" data-cat="${escAttr(cat || "")}" aria-pressed="${state.category === cat}">
       <span>${escHtml(label)}</span>${n != null ? `<span class="cat-count">${n}</span>` : ""}
     </button>`;
   };
@@ -58,9 +60,16 @@ export async function loadBoard() {
 // append=false replaces the list; append=true pulls the next page via the cursor.
 async function fetchPosts(append) {
   if (append && (state.loadingMore || !state.hasMore)) return;
+  const version = append ? requestVersion : ++requestVersion;
   const errEl = document.getElementById("board-error");
+  const list = document.getElementById("post-list");
   errEl.classList.add("hidden");
   state.loadingMore = true;
+  if (!append) {
+    loadingFirstPage = true;
+    list.setAttribute("aria-busy", "true");
+    renderPostList();
+  }
   try {
     // Tab counts refresh with each fresh list; on "load more" they stay as-is.
     if (!append) await fetchCounts();
@@ -72,25 +81,30 @@ async function fetchPosts(append) {
       params.set("before", state.nextCursor);
     const qs = params.toString() ? `?${params}` : "";
     const data = await api("GET", `/posts${qs}`);
+    if (version !== requestVersion) return;
     const fresh = data.posts || [];
     state.posts = append ? state.posts.concat(fresh) : fresh;
     state.hasMore = !!data.hasMore;
     state.nextCursor = data.nextCursor || null;
   } catch (err) {
+    if (version !== requestVersion) return;
     console.error("loadBoard:", err);
     if (!append) {
-      state.posts = [];
-      state.hasMore = false;
-      state.nextCursor = null;
+      // Keep the last successful list visible while the request can be retried.
+      if (!state.posts.length) state.hasMore = false;
     }
     errEl.textContent = "could not load posts";
     errEl.classList.remove("hidden");
   } finally {
-    state.loadingMore = false;
+    if (version === requestVersion) {
+      state.loadingMore = false;
+      loadingFirstPage = false;
+      list.removeAttribute("aria-busy");
+      renderCategoryNav();
+      renderTagFilter();
+      renderPostList();
+    }
   }
-  renderCategoryNav();
-  renderTagFilter();
-  renderPostList();
 }
 
 const monthDay = (ts) =>
@@ -134,7 +148,7 @@ function renderPostList() {
   // from the same month.
   const groups = groupByMonth(state.posts);
   if (!groups.length) {
-    el.innerHTML = `<div class="empty-msg">${state.q || state.tag ? "no matches" : "nothing here yet"}</div>`;
+    el.innerHTML = `<div class="empty-msg" role="status">${loadingFirstPage ? "loading posts…" : state.q || state.tag ? "no matches" : "nothing here yet"}</div>`;
     return;
   }
   const body = groups
