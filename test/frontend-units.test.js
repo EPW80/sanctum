@@ -160,6 +160,30 @@ describe("small helpers", () => {
   });
 });
 
+describe("clockTime", () => {
+  test("formats m:ss below an hour", () => {
+    assert.equal(utils.clockTime(0), "0:00");
+    assert.equal(utils.clockTime(9), "0:09");
+    assert.equal(utils.clockTime(61), "1:01");
+    assert.equal(utils.clockTime(161.7), "2:41"); // fractional seconds floor
+    assert.equal(utils.clockTime(3599), "59:59");
+  });
+  test("formats h:mm:ss from an hour up", () => {
+    assert.equal(utils.clockTime(3600), "1:00:00");
+    assert.equal(utils.clockTime(3661), "1:01:01");
+    assert.equal(utils.clockTime(7325), "2:02:05");
+  });
+  test("numeric strings are accepted", () => {
+    assert.equal(utils.clockTime("90"), "1:30");
+  });
+  test("missing, unknown and negative durations read as --:--", () => {
+    for (const v of [undefined, null, "", NaN, Infinity, -Infinity, -1, "abc"]) {
+      assert.equal(utils.clockTime(v), "--:--", String(v));
+    }
+  });
+});
+
+
 describe("board params", () => {
   const cats = ["note", "poem"];
   test("parses q, category and tag", () => {
