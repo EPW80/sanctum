@@ -137,6 +137,21 @@ test("list: paginates with limit + before cursor and reports hasMore", async () 
   assert.ok(r2.posts.every((p) => !ids1.has(p.postId)));
 });
 
+test("list: search pages by offset with no repeats", async () => {
+  for (let i = 0; i < 3; i++) await createPost({ title: `Zpagesearch ${i}`, content: "c" });
+  const r1 = await (await api("GET", "/api/posts?q=Zpagesearch&limit=2")).json();
+  assert.equal(r1.posts.length, 2);
+  assert.equal(r1.hasMore, true);
+  assert.equal(r1.nextCursor, null);
+  assert.equal(r1.nextOffset, 2);
+
+  const r2 = await (await api("GET", `/api/posts?q=Zpagesearch&limit=2&offset=${r1.nextOffset}`)).json();
+  assert.equal(r2.posts.length, 1);
+  assert.equal(r2.hasMore, false);
+  const ids1 = new Set(r1.posts.map((p) => p.postId));
+  assert.ok(r2.posts.every((p) => !ids1.has(p.postId)));
+});
+
 test("list: strips media bytes, keeps thumbnail with url", async () => {
   await createPost({ title: "withmedia", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] });
   const data = await (await api("GET", "/api/posts?q=withmedia")).json();

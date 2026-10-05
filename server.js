@@ -554,6 +554,7 @@ const CONTENT_MAX = 50_000;
 const LIST_PAGE_DEFAULT = 20;
 const LIST_PAGE_MAX = 50;
 const FEED_MAX = 30;
+const SEARCH_OFFSET_MAX = 1000;
 
 const postSchema = new mongoose.Schema({
   postId: { type: String, required: true, unique: true, index: true },
@@ -613,7 +614,10 @@ app.get("/api/posts", async (req, res) => {
       LIST_PAGE_MAX,
     );
     // Cursor pagination by createdAt for the default chronological feed. Search
-    // results are ranked by text score, so they page by `limit` only (no cursor).
+    // results are ranked by text score, so they page by a capped `offset` instead.
+    const offset = isSearch
+      ? Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), SEARCH_OFFSET_MAX)
+      : 0;
     if (!isSearch && req.query.before) {
       const before = new Date(req.query.before);
       if (!isNaN(before.getTime())) query.createdAt = { $lt: before };
@@ -628,20 +632,31 @@ app.get("/api/posts", async (req, res) => {
     if (isSearch) {
       cursor = cursor
         .select({ score: { $meta: "textScore" } })
-        .sort({ score: { $meta: "textScore" } });
+        // Break score ties to keep offset pages stable.
+        .sort({ score: { $meta: "textScore" }, createdAt: -1, _id: -1 });
     } else {
       cursor = cursor.sort({ createdAt: -1 });
     }
     // Fetch one extra to detect whether another page exists.
-    const docs = await cursor.limit(limit + 1).lean();
-    const hasMore = docs.length > limit;
+    const docs = await cursor
+      .skip(offset)
+      .limit(limit + 1)
+      .lean();
+    const hasMore =
+      docs.length > limit && (!isSearch || offset + limit <= SEARCH_OFFSET_MAX);
     const posts = docs.slice(0, limit);
     const last = posts[posts.length - 1];
     const nextCursor =
       hasMore && !isSearch && last
         ? new Date(last.createdAt).toISOString()
         : null;
-    res.json({ posts: posts.map(serializePostForList), hasMore, nextCursor });
+    const nextOffset = hasMore && isSearch ? offset + limit : null;
+    res.json({
+      posts: posts.map(serializePostForList),
+      hasMore,
+      nextCursor,
+      nextOffset,
+    });
   } catch (err) {
     console.error("List posts error:", err.message);
     res.status(500).json({ error: "server error" });
