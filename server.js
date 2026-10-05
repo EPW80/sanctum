@@ -8,25 +8,12 @@ const crypto = require("crypto");
 const fs = require("fs");
 
 const app = express();
-// Trust the platform proxy in production (Railway = 1 hop) so client IPs and
-// x-forwarded-proto are read correctly. `true` is permissive — it lets clients spoof
-// X-Forwarded-For to bypass IP rate limiting — so use a specific hop count. Locally
-// there is no proxy, so trust nothing.
+// Trust one production proxy hop to prevent spoofed client IPs.
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 const PORT = process.env.PORT || 3000;
-// Rate-limit ceilings are effectively disabled under the test runner, which fires
-// many writes against one server instance. Production values are unchanged.
 const rateMax = (n) => (process.env.NODE_ENV === "test" ? 100000 : n);
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
 
-// === Tips ===
-// One-time reader tips via Stripe Checkout. The whole feature is off (and the
-// frontend hides its entry point) when no key is configured. Amounts are a fixed
-// whitelist so no arbitrary charge can be requested.
-// Stripe's return links decide where a payer lands after paying, so they must never
-// be built from a client-supplied Host header — that would let anyone mint a genuine
-// Checkout page for this account that hands off to their own site. In production
-// PUBLIC_URL is therefore required, and tips stay off until it is set.
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const TIP_ORIGIN_OK =
   !!process.env.PUBLIC_URL || process.env.NODE_ENV !== "production";
@@ -43,14 +30,12 @@ const INDEX_HTML = fs.readFileSync(
   "utf-8",
 );
 
-// === Security Middleware ===
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || "http://localhost:3000",
   }),
 );
 
-// Redirect HTTP → HTTPS in production (Railway sets x-forwarded-proto)
 if (process.env.NODE_ENV === "production") {
   app.use((req, res, next) => {
     if (req.path === "/health") return next();
@@ -71,8 +56,7 @@ app.use((req, res, next) => {
 });
 
 function serveIndex(req, res) {
-  // Config rides in an application/json block, which never executes, so the page
-  // needs no inline-script nonce. "<" is escaped so content can't close the tag.
+  // Escape "<" so JSON cannot close its script tag.
   const config = JSON.stringify({
     categories: CATEGORIES,
     reactions: REACTIONS,
@@ -98,7 +82,6 @@ function serveIndex(req, res) {
 app.get("/", serveIndex);
 app.get("/index.html", serveIndex);
 
-// Rate limiting
 const readLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: rateMax(200),
@@ -108,8 +91,7 @@ const readLimiter = rateLimit({
   message: { error: "too many requests — try again later" },
 });
 
-// Serve media bytes from GridFS (public). Registered before the read limiter so a
-// media-heavy page isn't throttled like API calls. Honors HTTP Range for video.
+// Register media before the API limiter to avoid throttling media-heavy pages.
 app.get("/api/media/:id", async (req, res) => {
   if (!/^[a-f0-9]{24}$/i.test(req.params.id)) {
     return res.status(400).json({ error: "invalid media id" });
@@ -145,7 +127,6 @@ app.get("/api/media/:id", async (req, res) => {
       }
       let start, end;
       if (m[1] === "") {
-        // Suffix range: last N bytes. `bytes=-` and `bytes=-0` are unsatisfiable.
         const n = m[2] === "" ? 0 : parseInt(m[2], 10);
         if (!(n > 0)) {
           res.set("Content-Range", `bytes */${total}`);
@@ -240,9 +221,6 @@ const tipLimiter = rateLimit({
 
 app.use(express.static(path.join(__dirname, "public")));
 
-// === Auth Middleware ===
-// Timing-safe check of the Bearer token. Returns a boolean so read endpoints can
-// optionally elevate (e.g. admin sees drafts) without short-circuiting the response.
 function tokenValid(req) {
   if (!AUTH_TOKEN) return false;
   const header = req.headers.authorization;
@@ -265,9 +243,7 @@ function requireAuth(req, res, next) {
   next();
 }
 
-// A post is publicly visible unless it's a draft or scheduled for the future.
-// `$ne: "draft"` and `publishAt: null` both match documents missing the field, so
-// pre-existing posts (which have neither) stay visible with no migration.
+// Missing status/publishAt fields keep legacy posts publicly visible.
 function publicFilter() {
   return {
     status: { $ne: "draft" },
@@ -282,7 +258,6 @@ function isPubliclyVisible(post) {
   );
 }
 
-// === Post ID Validation ===
 function validatePostId(req, res, next) {
   if (!/^post_\d{10,15}_[a-z0-9]{4,8}$/.test(req.params.id)) {
     return res.status(400).json({ error: "invalid post id" });
@@ -313,8 +288,6 @@ function validateMedia(mediaArray) {
         valid: false,
         error: `media[${i}]: unsupported media type`,
       };
-    // A new upload carries a base64 `data` URI; an existing item being kept carries
-    // a `fileId` reference to an already-stored GridFS file.
     const hasData = typeof m.data === "string";
     const hasFileId =
       typeof m.fileId === "string" && /^[a-f0-9]{24}$/i.test(m.fileId);
@@ -326,16 +299,11 @@ function validateMedia(mediaArray) {
   return { valid: true };
 }
 
-// === Tag Validation ===
 const TAG_MAX_LEN = 30;
 const TAGS_MAX = 10;
-// Canonical form of a tag: trimmed, lowercased, internal whitespace collapsed.
-// Used both when storing tags and when matching the ?tag= filter, so they agree.
 function normalizeTag(s) {
   return String(s).trim().toLowerCase().replace(/\s+/g, " ");
 }
-// Normalize, drop empties, and dedupe an incoming tags array. Returns
-// { valid:false, error } or { valid:true, tags }.
 function validateTags(raw) {
   if (!Array.isArray(raw))
     return { valid: false, error: "tags must be an array" };
@@ -354,9 +322,6 @@ function validateTags(raw) {
   return { valid: true, tags: [...seen] };
 }
 
-// === Post Serialization ===
-// Merge the reactions map/object with the legacy skullCount field into a plain
-// { key: count } object so old skulls keep showing alongside the new set.
 function normalizeReactions(raw, skullCount) {
   const out = {};
   if (raw instanceof Map) {
@@ -368,8 +333,6 @@ function normalizeReactions(raw, skullCount) {
   return out;
 }
 
-// URL the client uses to fetch a media item. New items reference a GridFS file;
-// legacy (not-yet-backfilled) items fall back to their inline base64 data URI.
 function mediaUrl(m) {
   if (m.fileId) return `/api/media/${m.fileId}`;
   if (typeof m.data === "string") return m.data;
@@ -408,11 +371,7 @@ function serializePostForDetail(post) {
   };
 }
 
-// Chronological neighbours for the post view's older/newer cards: `prev` is the
-// post written before this one (rendered as "← older"), `next` the one after it
-// ("newer →"). Always the public set — like /api/counts, a token doesn't widen the
-// walk, so drafts and not-yet-due scheduled posts are never linked to. Only the two
-// fields the cards show are projected.
+// Neighbours always use public posts, even for authenticated previews.
 async function findNeighbours(post) {
   const projection = "postId title";
   const [older, newer] = await Promise.all([
@@ -429,7 +388,6 @@ async function findNeighbours(post) {
   return { prev: brief(older), next: brief(newer) };
 }
 
-// === RSS Feed Helpers ===
 function xmlEsc(s) {
   return String(s).replace(
     /[<>&'"]/g,
@@ -444,15 +402,12 @@ function xmlEsc(s) {
   );
 }
 
-// Absolute base URL for feed links. Prefer an explicit PUBLIC_URL, else derive
-// from the (proxied) request so it works on Railway and locally.
 function feedBaseUrl(req) {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, "");
   const proto = req.header("x-forwarded-proto") || req.protocol || "http";
   return `${proto}://${req.header("host")}`;
 }
 
-// === MongoDB Connection ===
 let dbReady = false;
 
 async function connectWithRetry(retries = 3) {
@@ -484,9 +439,6 @@ mongoose.connection.on("reconnected", () => {
   dbReady = true;
 });
 
-// === GridFS ===
-// Media bytes live in a GridFS bucket ("media.files"/"media.chunks"), not inline on
-// the post document. Post docs keep only a { fileId } reference.
 let bucket;
 mongoose.connection.once("open", () => {
   bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
@@ -496,7 +448,6 @@ mongoose.connection.once("open", () => {
 
 const MEDIA_MAX_BYTES = 12 * 1024 * 1024; // 12MB per file (decoded)
 
-// Decode a base64 data URI and stream it into GridFS. Returns a media reference.
 async function storeDataUri(dataUri) {
   const m = /^data:([^;,]+);base64,(.+)$/s.exec(dataUri);
   if (!m) throw new Error("invalid data URI");
@@ -516,7 +467,6 @@ async function storeDataUri(dataUri) {
   return { fileId, type: mime, size: buf.length };
 }
 
-// Delete GridFS files by id, ignoring any that are already gone.
 async function deleteMediaFiles(fileIds) {
   for (const id of fileIds) {
     try {
@@ -528,8 +478,6 @@ async function deleteMediaFiles(fileIds) {
   }
 }
 
-// Turn an incoming media array (a mix of new base64 `data` items and existing
-// `fileId` references) into stored references, writing any new bytes to GridFS.
 async function persistMedia(mediaArray) {
   const out = [];
   for (const m of mediaArray) {
@@ -553,7 +501,6 @@ async function persistMedia(mediaArray) {
   return out;
 }
 
-// === Health Check ===
 app.get("/health", (req, res) => {
   res.json({
     status: dbReady ? "ok" : "degraded",
@@ -562,7 +509,6 @@ app.get("/health", (req, res) => {
   });
 });
 
-// === Schema ===
 const CATEGORIES = [
   "thought",
   "reflection",
@@ -573,7 +519,6 @@ const CATEGORIES = [
   "sound",
   "note",
 ];
-// Reaction set (key + display glyph + accessible label). Injected into the page.
 const REACTIONS = [
   { key: "skull", glyph: "☠", label: "appreciate" },
   { key: "star", glyph: "✦", label: "shine" },
@@ -616,9 +561,7 @@ postSchema.index({ tags: 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
-// === Routes ===
 
-// List posts (public)
 app.get("/api/posts", async (req, res) => {
   try {
     const query = {};
@@ -633,9 +576,7 @@ app.get("/api/posts", async (req, res) => {
     const isSearch = q.length > 0;
     if (isSearch) query.$text = { $search: q };
 
-    // The admin panel passes ?status=all (with a valid token) to manage drafts and
-    // scheduled posts. Every other caller — including a logged-in admin on the public
-    // board — only ever sees published, due posts.
+    // Only authenticated ?status=all requests include drafts and scheduled posts.
     if (!(req.query.status === "all" && tokenValid(req))) {
       Object.assign(query, publicFilter());
     }
@@ -654,9 +595,7 @@ app.get("/api/posts", async (req, res) => {
       if (!isNaN(before.getTime())) query.createdAt = { $lt: before };
     }
 
-    // Project only the media fields the list needs — the first item's id/type/fileId
-    // for a thumbnail — and never the full media array (nor any legacy inline base64
-    // `data` on un-migrated docs). Keeps list payloads and DB reads small as posts grow.
+    // Exclude media bytes, including legacy inline data, from list queries.
     const projection =
       "postId title category content media.id media.type media.fileId status publishAt tags skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
@@ -694,9 +633,6 @@ app.get("/api/posts", async (req, res) => {
   }
 });
 
-// Per-category totals of publicly visible posts, for the board's category tabs.
-// Public like the list endpoint: drafts and not-yet-due scheduled posts never
-// count, and a token doesn't elevate the view.
 app.get("/api/counts", async (req, res) => {
   try {
     const rows = await Post.aggregate([
@@ -716,12 +652,6 @@ app.get("/api/counts", async (req, res) => {
   }
 });
 
-// Get single post. Drafts and not-yet-due scheduled posts 404 for the public but are
-// returned to the authed admin (for preview/edit). Counts a view for anonymous readers
-// of visible posts only — skip when an Authorization header is present so the owner's
-// own loads/edits don't inflate it, and never count a non-public post.
-// Responds with the post plus its `prev` / `next` neighbours (see findNeighbours) for
-// the older/newer cards under the article.
 app.get("/api/posts/:id", validatePostId, async (req, res) => {
   try {
     const post = await Post.findOne({ postId: req.params.id });
@@ -744,7 +674,6 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
   }
 });
 
-// React to a post (public, rate-limited)
 app.post(
   "/api/posts/:id/react",
   reactionLimiter,
@@ -771,8 +700,6 @@ app.post(
   },
 );
 
-// Validate the publishing controls on a write request. Returns { valid:false, error }
-// or { valid:true, status?, publishAt? } where an undefined field means "not supplied".
 function validatePublish(body) {
   const out = { valid: true };
   if (body.status !== undefined) {
@@ -794,7 +721,6 @@ function validatePublish(body) {
   return out;
 }
 
-// Create post (auth required)
 app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
   try {
     const { title, category, content, media } = req.body;
@@ -857,7 +783,6 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
   }
 });
 
-// Update post (auth required)
 app.put(
   "/api/posts/:id",
   requireAuth,
@@ -910,7 +835,6 @@ app.put(
           "media",
         ).lean();
         if (!current) return res.status(404).json({ error: "not found" });
-        // Files on the post that the incoming array no longer references are orphans.
         const keptIds = new Set(
           media.filter((m) => m.fileId).map((m) => String(m.fileId)),
         );
@@ -938,7 +862,6 @@ app.put(
   },
 );
 
-// Delete post (auth required)
 app.delete(
   "/api/posts/:id",
   requireAuth,
@@ -962,20 +885,13 @@ app.delete(
   },
 );
 
-// Auth check endpoint (for admin UI)
 app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-// === Tips ===
-// Talks to Stripe over plain HTTPS (form-encoded, as their API expects) rather than
-// pulling in the SDK — one dependency-free call each way. Card details never reach
-// this server: the reader enters them on Stripe's hosted Checkout page.
 const STRIPE_API = "https://api.stripe.com/v1";
 
-// Where Stripe sends the payer back. Prefers the configured PUBLIC_URL; without one
-// only a local dev host is trusted, so a spoofed Host can never reach a return link.
-// Returns null when nothing trustworthy is available — callers must fail closed.
+// Trust only PUBLIC_URL or local development hosts for Stripe return links.
 function tipBaseUrl(req) {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, "");
   const host = req.header("host") || "";
@@ -1012,9 +928,6 @@ async function stripeFetch(path, body) {
   }
 }
 
-// Create a Checkout Session for a whitelisted amount and hand back its URL for the
-// browser to navigate to. Success returns to #/tip/thanks with the session id, which
-// the endpoint below verifies before the thank-you sheet is shown.
 app.post("/api/tip", tipLimiter, async (req, res) => {
   const amount = req.body && req.body.amount;
   if (!TIP_AMOUNTS.includes(amount)) {
@@ -1034,12 +947,9 @@ app.post("/api/tip", tipLimiter, async (req, res) => {
       new URLSearchParams({
         mode: "payment",
         submit_type: "donate",
-        // Managed Payments is on by default on newer accounts and would make Stripe
-        // the merchant of record (and demand a product tax code). A tip to a personal
-        // journal wants neither, so opt this request out.
+        // Opt out of merchant-of-record handling and its product tax requirements.
         "managed_payments[enabled]": "false",
-        // Card only. Keeps Stripe's page to the card fields the design specifies
-        // instead of offering Klarna/BNPL financing on a $3 tip.
+        // Keep financing options off the tip checkout.
         "payment_method_types[0]": "card",
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": "usd",
@@ -1056,8 +966,6 @@ app.post("/api/tip", tipLimiter, async (req, res) => {
   }
 });
 
-// Verify a returning reader actually paid. Deliberately returns nothing but the
-// outcome and the amount — no customer details, no echo of the session.
 app.get("/api/tip/:sessionId", tipLimiter, async (req, res) => {
   if (!/^cs_[A-Za-z0-9_]{10,120}$/.test(req.params.sessionId)) {
     return res.status(400).json({ error: "invalid session id" });
@@ -1077,7 +985,6 @@ app.get("/api/tip/:sessionId", tipLimiter, async (req, res) => {
   }
 });
 
-// RSS feed (public). Latest posts as plain-text excerpts linking back to each post.
 app.get(["/feed.xml", "/rss", "/feed"], async (req, res) => {
   try {
     const base = feedBaseUrl(req);
@@ -1129,12 +1036,11 @@ ${items}
   }
 });
 
-// Fallback: serve index.html (via serveIndex so nonce + categories injection apply to deep links)
 app.get("*", (req, res, next) => {
-  // Only app routes get the shell; unknown API paths and asset-like paths (/js/x.js)
-  // must 404 rather than answer 200 with HTML.
-  if (req.path.startsWith("/api/")) return res.status(404).json({ error: "not found" });
-  if (path.extname(req.path)) return res.status(404).type("text/plain").send("not found");
+  if (req.path.startsWith("/api/"))
+    return res.status(404).json({ error: "not found" });
+  if (path.extname(req.path))
+    return res.status(404).type("text/plain").send("not found");
   serveIndex(req, res, next);
 });
 
