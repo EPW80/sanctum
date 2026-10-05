@@ -79,6 +79,8 @@ async function fetchPosts(append) {
     if (state.q) params.set("q", state.q);
     if (append && state.nextCursor)
       params.set("before", state.nextCursor);
+    if (append && state.nextOffset)
+      params.set("offset", String(state.nextOffset));
     const qs = params.toString() ? `?${params}` : "";
     const data = await api("GET", `/posts${qs}`);
     if (version !== requestVersion) return;
@@ -86,6 +88,7 @@ async function fetchPosts(append) {
     state.posts = append ? state.posts.concat(fresh) : fresh;
     state.hasMore = !!data.hasMore;
     state.nextCursor = data.nextCursor || null;
+    state.nextOffset = data.nextOffset || null;
   } catch (err) {
     if (version !== requestVersion) return;
     console.error("loadBoard:", err);
