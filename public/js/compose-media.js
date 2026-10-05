@@ -5,6 +5,8 @@ import { genId, mediaTypeHtml } from "./utils.js";
 // === Compose: write/preview toggle and media tiles ===
 export const MAX_MEDIA = 10;
 const MAX_BYTES = 12 * 1024 * 1024;
+// Mirrors the server's SAFE_MEDIA_TYPE: SVG and other scriptable types are refused.
+const SAFE_TYPE = /^(image\/(png|jpeg|gif|webp|avif)|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
 
 // Set by initComposeMedia: onEdit runs on any media change (so compose can clear
 // its validation message), onError shows a message in compose's error slot.
@@ -60,6 +62,7 @@ function handleMediaUpload(e) {
   if (files.length > room)
     onError(`only ${MAX_MEDIA} media per post — ${files.length - Math.max(room, 0)} skipped`);
   files.slice(0, Math.max(room, 0)).forEach((file) => {
+    if (!SAFE_TYPE.test(file.type)) return onError(`${file.name}: unsupported file type`);
     if (file.size > MAX_BYTES) return onError(`${file.name} exceeds 12MB limit`);
     const reader = new FileReader();
     reader.onload = () => {

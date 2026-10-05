@@ -120,9 +120,21 @@ app.get("/api/media/:id", async (req, res) => {
     const files = await bucket.find({ _id }).limit(1).toArray();
     if (!files.length) return res.status(404).json({ error: "not found" });
     const total = files[0].length;
-    res.set("Content-Type", files[0].contentType || "application/octet-stream");
+    // Files stored before the type allowlist (or backfilled by migrate:media) may
+    // carry a scriptable type such as SVG; serve those as an opaque download.
+    const safe = SAFE_MEDIA_TYPE.test(files[0].contentType || "");
+    res.set(
+      "Content-Type",
+      safe ? files[0].contentType : "application/octet-stream",
+    );
+    res.set("Content-Disposition", safe ? "inline" : "attachment");
     res.set("Accept-Ranges", "bytes");
     res.set("Cache-Control", "public, max-age=31536000, immutable");
+    // Sandbox direct media loads so they cannot execute on this origin.
+    res.set(
+      "Content-Security-Policy",
+      "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
+    );
 
     const range = req.headers.range;
     if (range) {
@@ -265,12 +277,16 @@ function validatePostId(req, res, next) {
 }
 
 // === Media Validation ===
+// Raster images, audio and video only. SVG (and anything else a browser can run as
+// a document) is refused so an upload can't script this origin.
+const SAFE_MEDIA_TYPE =
+  /^(image\/(png|jpeg|gif|webp|avif)|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
+
 function validateMedia(mediaArray) {
   if (!Array.isArray(mediaArray))
     return { valid: false, error: "media must be an array" };
   if (mediaArray.length > 10)
     return { valid: false, error: "media limited to 10 items" };
-  const ALLOWED_TYPE = /^(image|audio|video)\//;
   const MAX_DATA_LEN = 16_777_216; // base64 ceiling of 12MB
   for (let i = 0; i < mediaArray.length; i++) {
     const m = mediaArray[i];
@@ -278,10 +294,10 @@ function validateMedia(mediaArray) {
       return { valid: false, error: `media[${i}]: must be an object` };
     if (typeof m.id !== "string" || !m.id)
       return { valid: false, error: `media[${i}]: id required` };
-    if (typeof m.type !== "string" || !ALLOWED_TYPE.test(m.type))
+    if (typeof m.type !== "string" || !SAFE_MEDIA_TYPE.test(m.type))
       return {
         valid: false,
-        error: `media[${i}]: type must be image/, audio/, or video/`,
+        error: `media[${i}]: unsupported media type`,
       };
     // A new upload carries a base64 `data` URI; an existing item being kept carries
     // a `fileId` reference to an already-stored GridFS file.
@@ -471,6 +487,7 @@ async function storeDataUri(dataUri) {
   const m = /^data:([^;,]+);base64,(.+)$/s.exec(dataUri);
   if (!m) throw new Error("invalid data URI");
   const mime = m[1];
+  if (!SAFE_MEDIA_TYPE.test(mime)) throw new Error("unsupported media type");
   const buf = Buffer.from(m[2], "base64");
   if (buf.length > MEDIA_MAX_BYTES) throw new Error("media exceeds 12MB");
   const fileId = new mongoose.Types.ObjectId();

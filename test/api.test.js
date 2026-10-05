@@ -248,6 +248,49 @@ test("media: stored in GridFS and served with correct headers + Range", async ()
   assert.match(ranged.headers.get("content-range"), /^bytes 0-9\/\d+$/);
 });
 
+test("media: responses are sandboxed so a file can't run as a page", async () => {
+  const { post } = await (
+    await createPost({ title: "sandboxed", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
+  ).json();
+  const res = await api("GET", post.media[0].url);
+  const csp = res.headers.get("content-security-policy");
+  assert.match(csp, /\bsandbox\b/);
+  assert.match(csp, /default-src 'none'/);
+  assert.equal(res.headers.get("content-disposition"), "inline");
+});
+
+test("media: a legacy scriptable file already in GridFS is served as a download", async () => {
+  // Simulate an SVG stored before the type allowlist existed.
+  await mongoose.connect(MONGODB_URI);
+  const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "media" });
+  const fileId = new mongoose.Types.ObjectId();
+  await new Promise((resolve, reject) => {
+    const up = bucket.openUploadStreamWithId(fileId, "legacy.svg", { contentType: "image/svg+xml" });
+    up.on("finish", resolve).on("error", reject);
+    up.end(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>"));
+  });
+  await mongoose.disconnect();
+
+  const res = await api("GET", `/api/media/${fileId}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "application/octet-stream");
+  assert.equal(res.headers.get("content-disposition"), "attachment");
+  assert.match(res.headers.get("content-security-policy"), /\bsandbox\b/);
+});
+
+test("media: scriptable types are rejected, including a mislabelled data URI", async () => {
+  const svg = "data:image/svg+xml;base64," + Buffer.from("<svg onload=alert(1)/>").toString("base64");
+  const html = "data:text/html;base64," + Buffer.from("<script>alert(1)</script>").toString("base64");
+  for (const media of [
+    [{ id: "m1", type: "image/svg+xml", data: svg }],
+    [{ id: "m1", type: "image/png", data: svg }], // declared type lies; the data URI is checked too
+    [{ id: "m1", type: "image/png", data: html }],
+  ]) {
+    const res = await createPost({ title: "badtype", content: "c", media });
+    assert.equal(res.status, 400, media[0].data.slice(0, 20));
+  }
+});
+
 test("media: suffix range returns the last N bytes; unsatisfiable suffix is 416", async () => {
   const { post } = await (
     await createPost({ title: "suffixrange", content: "c", media: [{ id: "m1", type: "image/png", data: PNG }] })
