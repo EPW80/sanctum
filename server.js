@@ -188,6 +188,20 @@ app.get("/api/media/:id", async (req, res) => {
 
 app.use("/api/", readLimiter);
 
+// Only invalid supplied tokens count toward the shared per-IP auth budget.
+const authFailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: rateMax(10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  skip: (req) => !req.headers.authorization,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req) => tokenValid(req),
+  message: { error: "too many auth attempts — try again later" },
+});
+app.use("/api/", authFailLimiter);
+
 const writeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: rateMax(30),
