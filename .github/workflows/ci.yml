@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      update-snapshots:
+        description: Regenerate visual snapshot baselines and upload them as an artifact
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  ui:
+    runs-on: ubuntu-24.04
+    # Snapshot baselines are Linux/Chromium only. Pin the image to the same
+    # version as @playwright/test so fonts and rendering stay reproducible.
+    container: mcr.microsoft.com/playwright:v1.55.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - name: Browser tests
+        run: npx playwright test test/ui-browser.spec.js ${{ inputs.update-snapshots && '--update-snapshots' || '' }}
+      - name: Upload snapshot baselines
+        if: inputs.update-snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-baselines
+          path: test/ui-browser.spec.js-snapshots/
+      - name: Upload failure diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
