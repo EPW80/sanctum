@@ -44,10 +44,14 @@ function glowTexture(T) {
 export async function startMoon3D() {
   if (sceneState) return;
   const canvas = document.getElementById("moon-gl-canvas");
-  if (!canvas || !canvas.getContext("webgl2", { alpha: true, antialias: true }))
-    throw new Error("WebGL2 unavailable");
+  const gl = canvas?.getContext("webgl2", { alpha: true, antialias: true });
+  if (!gl) throw new Error("WebGL2 unavailable");
   const T = await loadThree();
   if (sceneState) return;
+  // The context outlives each renderer; a prior run's flipY canvas upload would
+  // otherwise make the new renderer's empty 3D textures fail with INVALID_OPERATION.
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   try {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
