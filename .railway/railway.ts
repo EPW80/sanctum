@@ -11,6 +11,10 @@ export default defineRailway(() => {
     start: "node server.js",
     healthcheck: "/health",
     healthcheckTimeout: 30,
+    deploy: {
+      restartPolicyType: "ON_FAILURE",
+      restartPolicyMaxRetries: 3,
+    },
     // builder from CaC: "NIXPACKS"
     env: {
       AUTH_TOKEN: preserve(),
