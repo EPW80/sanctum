@@ -265,9 +265,6 @@ function validatePostId(req, res, next) {
   next();
 }
 
-// === Media Validation ===
-// Raster images, audio and video only. SVG (and anything else a browser can run as
-// a document) is refused so an upload can't script this origin.
 const SAFE_MEDIA_TYPE =
   /^(image\/(png|jpeg|gif|webp|avif)|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
 
@@ -561,7 +558,6 @@ postSchema.index({ tags: 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
-
 app.get("/api/posts", async (req, res) => {
   try {
     const query = {};
@@ -585,10 +581,11 @@ app.get("/api/posts", async (req, res) => {
       Math.max(parseInt(req.query.limit, 10) || LIST_PAGE_DEFAULT, 1),
       LIST_PAGE_MAX,
     );
-    // Cursor pagination by createdAt for the default chronological feed. Search
-    // results are ranked by text score, so they page by a capped `offset` instead.
     const offset = isSearch
-      ? Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), SEARCH_OFFSET_MAX)
+      ? Math.min(
+          Math.max(parseInt(req.query.offset, 10) || 0, 0),
+          SEARCH_OFFSET_MAX,
+        )
       : 0;
     if (!isSearch && req.query.before) {
       const before = new Date(req.query.before);
@@ -607,7 +604,6 @@ app.get("/api/posts", async (req, res) => {
     } else {
       cursor = cursor.sort({ createdAt: -1 });
     }
-    // Fetch one extra to detect whether another page exists.
     const docs = await cursor
       .skip(offset)
       .limit(limit + 1)
