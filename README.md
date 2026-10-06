@@ -6,7 +6,8 @@ A public content board and personal posting platform. Anyone can read; only the 
 
 - Public board with category filters and individual post pages
 - Admin panel (`#/admin`) for creating, editing, and deleting posts
-- Media uploads (images, audio, etc.) stored in MongoDB GridFS
+- Media uploads (raster images, audio, video; no SVG) stored in MongoDB GridFS
+- Full-text search with paged results
 - Per-post reactions, view counts, tags, and scheduled publishing
 - Tip jar via Stripe Checkout
 - RSS feed at `/feed.xml`
@@ -66,7 +67,8 @@ docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-no
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/api/posts` | no | List posts (media data stripped) |
+| GET | `/api/posts` | no | List posts (media data stripped). Supports `limit`, `category`, and `q` search; the feed pages by `createdAt` cursor, search pages by `offset` (capped at 1000) and returns `nextOffset` |
+| GET | `/api/counts` | no | Per-category totals of public posts |
 | GET | `/api/posts/:id` | no | Get a single post |
 | POST | `/api/posts` | yes | Create a post |
 | PUT | `/api/posts/:id` | yes | Update a post |
@@ -78,7 +80,9 @@ docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-no
 | GET | `/feed.xml` | no | RSS feed (also `/rss`, `/feed`) |
 | GET | `/health` | no | Health check |
 
-Authenticated requests send `Authorization: Bearer <AUTH_TOKEN>`.
+Authenticated requests send `Authorization: Bearer <AUTH_TOKEN>`. Requests whose bearer token fails validation are rate-limited per IP (10 per 15 minutes across `/api/`); valid tokens and anonymous reads are unaffected.
+
+Media responses are sent with a sandbox CSP and `Content-Disposition: inline`; files stored with an unsafe type are served as attachments.
 
 ## Project layout
 
