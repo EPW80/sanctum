@@ -7,6 +7,8 @@ const path = require("path");
 const crypto = require("crypto");
 const fs = require("fs");
 
+const analytics = require("./lib/analytics");
+
 const app = express();
 // Trust one production proxy hop to prevent spoofed client IPs.
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
@@ -46,6 +48,7 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
+app.use("/api/analytics/pageview", express.json({ limit: "1kb" }));
 app.use(express.json({ limit: "50mb" }));
 
 app.use((req, res, next) => {
@@ -61,6 +64,7 @@ function serveIndex(req, res) {
     categories: CATEGORIES,
     reactions: REACTIONS,
     tipsEnabled: TIPS_ENABLED,
+    analyticsEnabled: analytics.enabled,
   }).replace(/</g, "\\u003c");
   const html = INDEX_HTML.replace("__SANCTUM_CONFIG__", () => config);
   res.set(
@@ -558,6 +562,56 @@ postSchema.index({ tags: 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
+const analyticsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: rateMax(120),
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  message: { error: "too many analytics requests" },
+});
+
+app.post("/api/analytics/pageview", analyticsLimiter, async (req, res) => {
+  if (!analytics.enabled || tokenValid(req)) return res.status(204).end();
+  const body = req.body;
+  if (!body || Array.isArray(body) || !["board", "post"].includes(body.target) ||
+      Object.keys(body).some((key) => !["target", "postId", "referrer"].includes(key)) ||
+      (body.target === "board" && body.postId !== undefined) ||
+      (body.target === "post" && (typeof body.postId !== "string" || !/^post_\d{10,15}_[a-z0-9]{4,8}$/.test(body.postId)))) {
+    return res.status(400).json({ error: "invalid pageview" });
+  }
+  let source;
+  try {
+    const ownHostname = process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL).hostname : req.hostname;
+    source = analytics.normalizeSource(body.referrer, ownHostname);
+  } catch {
+    return res.status(400).json({ error: "invalid referrer hostname" });
+  }
+  try {
+    if (body.target === "post" && !await Post.exists({ postId: body.postId, ...publicFilter() })) {
+      return res.status(404).json({ error: "not found" });
+    }
+    await analytics.record(analytics.Traffic, { page: body.target === "board" ? "board" : body.postId, source });
+  } catch {
+    console.error("Analytics aggregate write failed");
+  }
+  res.status(204).end();
+});
+
+app.get("/api/analytics/summary", requireAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (req.query.days !== undefined && !["7", "30", "90"].includes(req.query.days)) {
+    return res.status(400).json({ error: "days must be 7, 30, or 90" });
+  }
+  if (!analytics.enabled) return res.json({ enabled: false });
+  try {
+    res.json(await analytics.summary(Number(req.query.days || 30), Post, publicFilter, REACTION_KEYS));
+  } catch {
+    console.error("Analytics summary failed");
+    res.status(500).json({ error: "could not load analytics" });
+  }
+});
+
 app.get("/api/posts", async (req, res) => {
   try {
     const query = {};
@@ -686,6 +740,9 @@ app.post(
         { new: true, projection: { reactions: 1, skullCount: 1 } },
       );
       if (!post) return res.status(404).json({ error: "not found" });
+      if (!tokenValid(req)) {
+        await analytics.record(analytics.Reactions, { postId: req.params.id, type });
+      }
       res.json({
         reactions: normalizeReactions(post.reactions, post.skullCount),
       });

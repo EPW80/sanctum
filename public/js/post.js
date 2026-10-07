@@ -1,3 +1,4 @@
+import { isCurrentNavigation, trackPageview } from "./analytics.js";
 import { api } from "./api.js";
 import { REACTIONS } from "./config.js";
 import { boardHash } from "./board-params.js";
@@ -138,10 +139,11 @@ function navCard(label, target, cls) {
   </a>`;
 }
 
-export async function loadPost(id) {
+export async function loadPost(id, navigation) {
   const el = document.getElementById("post-content");
   try {
     const data = await api("GET", `/posts/${id}`);
+    if (navigation && !isCurrentNavigation(navigation)) return;
     const p = data.post;
     const mediaHtml =
       p.media && p.media.length
@@ -218,7 +220,9 @@ export async function loadPost(id) {
         reactPost(p.postId, btn.dataset.type, btn);
     });
     wireAudioCards(el);
+    if (navigation && pubState === "published") trackPageview(navigation, "post", p.postId);
   } catch {
+    if (navigation && !isCurrentNavigation(navigation)) return;
     el.innerHTML = `<div class="empty-msg">post not found</div>`;
   }
 }

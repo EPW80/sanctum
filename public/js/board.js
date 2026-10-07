@@ -1,3 +1,4 @@
+import { isCurrentNavigation, trackPageview } from "./analytics.js";
 import { state } from "./state.js";
 import { api } from "./api.js";
 import { CATEGORIES } from "./config.js";
@@ -53,12 +54,13 @@ function filterCat(cat) {
 }
 
 // Reset to the first page (category/search change, initial load).
-export async function loadBoard() {
-  return fetchPosts(false);
+export async function loadBoard(navigation) {
+  return fetchPosts(false, navigation);
 }
 
 // append=false replaces the list; append=true pulls the next page via the cursor.
-async function fetchPosts(append) {
+async function fetchPosts(append, navigation) {
+  let loaded = false;
   if (append && (state.loadingMore || !state.hasMore)) return;
   const version = append ? requestVersion : ++requestVersion;
   const errEl = document.getElementById("board-error");
@@ -83,7 +85,8 @@ async function fetchPosts(append) {
       params.set("offset", String(state.nextOffset));
     const qs = params.toString() ? `?${params}` : "";
     const data = await api("GET", `/posts${qs}`);
-    if (version !== requestVersion) return;
+    if (version !== requestVersion || (navigation && !isCurrentNavigation(navigation))) return;
+    loaded = true;
     const fresh = data.posts || [];
     state.posts = append ? state.posts.concat(fresh) : fresh;
     state.hasMore = !!data.hasMore;
@@ -106,6 +109,7 @@ async function fetchPosts(append) {
       renderCategoryNav();
       renderTagFilter();
       renderPostList();
+      if (loaded && navigation) trackPageview(navigation, "board");
     }
   }
 }

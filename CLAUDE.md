@@ -19,13 +19,14 @@ Public content board / personal posting platform. Zero-dependency vanilla JS fro
 
 ```text
 public/index.html   — markup for the 3 views + dialogs, #sanctum-config JSON block, <script type="module">
-public/css/         — base (tokens, themes, fonts), board, post, admin, dialogs, ambient
+public/css/         — base (tokens, themes, fonts), board, post, admin, stats, dialogs, ambient
 public/fonts/       — self-hosted fonts and licenses
 public/vendor/      — pinned three.js r160 browser module and license
 public/js/          — ES modules (see below); package.json {"type":"module"} lets Node tests import them
 server.js           — Express API + static file server (serves public/ only)
+lib/analytics.js    — analytics aggregate models, referrer normalization, summary query
 package.json        — dependencies (express, mongoose, cors, dotenv, express-rate-limit)
-.env                — MONGODB_URI, PORT, AUTH_TOKEN
+.env                — MONGODB_URI, PORT, AUTH_TOKEN, ANALYTICS_ENABLED (default on)
 
 Frontend modules (public/js), imports only point down this list — no cycles:
 ├── main.js               entry: imports, hashchange → route(), calls each init*()
@@ -38,6 +39,9 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 ├── sun.js drizzle.js moon.js  ambient canvas adapters; moon.js is the 2D fallback
 ├── moon-gl.js            lazy-loaded three.js moon renderer
 ├── confirm.js            delete dialog
+├── stats.js              admin stats dashboard (imported by admin.js; router clears it)
+├── analytics.js          pageview collection, called after successful board/post loads
+├── analytics-state.js    pure navigation tracker: one view per visit, drops stale loads
 ├── board-params.js       parseBoardParams / boardHash (hash <-> filter state)
 ├── api.js auth.js        fetch wrapper; admin token + 30-min session timer
 ├── markdown.js utils.js  pure helpers (escHtml, dates, publish state, renderMarkdown)
@@ -52,8 +56,12 @@ API endpoints:
 ├── POST   /api/posts             — create post (auth required)
 ├── PUT    /api/posts/:id         — update post (auth required)
 ├── DELETE /api/posts/:id         — delete post (auth required)
+├── POST   /api/analytics/pageview — record a board/post pageview (public, 1 KB body, rate-limited)
+├── GET    /api/analytics/summary — ?days=7|30|90 dashboard summary (auth required)
 └── GET    /api/auth/check        — verify token (auth required)
 ```
+
+**Analytics:** Anonymous daily aggregates only, in `analyticstraffics` and `analyticsreactions` (unique per day + dimensions, TTL 90 days, UTC days). Never store IPs, user agents, full referrer URLs, search terms, or visitor/session IDs. Analytics write failures must never fail a page view or reaction. Admin-token browsing and owner reactions are excluded. See README "Visitor analytics" for metric definitions.
 
 **Data model:** Each post has `postId, title, category, content, media[{id,type,fileId}], createdAt, updatedAt` (plus status/publishAt/tags). Max 10 media items; legacy items may carry `data` inline. Post IDs are `post_<timestamp>_<random>`.
 

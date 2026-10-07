@@ -85,3 +85,13 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
 
 ## Responsive
 - [ ] Check at ~360px and ~1280px: no horizontal scroll, controls usable
+
+## Analytics
+- [ ] Anonymous board load records one pageview; filters/search/load-more add none
+- [ ] Opening a public post and returning to the board add one view each; bad IDs add none
+- [ ] Admin browsing and unpublished previews add no analytics activity
+- [ ] Stats opens after login; 7/30/90-day ranges show UTC dates and matching daily totals
+- [ ] Daily totals is keyboard-accessible; rankings and reaction totals render
+- [ ] Empty, disabled, failure, and retry states work; collection failures leave content usable
+- [ ] Logout clears dashboard data; rapid navigation/range changes ignore stale responses
+- [ ] Stats is usable at 360px and 1280px in light/dark/moon, without horizontal scrolling
