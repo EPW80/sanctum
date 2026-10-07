@@ -6,3 +6,4 @@ export const REACTIONS = CONFIG.reactions;
 export const TIPS_ENABLED = CONFIG.tipsEnabled;
 
 export const ANALYTICS_ENABLED = CONFIG.analyticsEnabled !== false;
+export const AI_ENABLED = CONFIG.aiEnabled === true;

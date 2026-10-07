@@ -23,7 +23,7 @@ const sample = () => [
     tags: [], createdAt: "2026-08-02T16:00:00.000Z", updatedAt: "2026-08-02T16:00:00.000Z", status: "draft", publishAt: null, reactions: {}, viewCount: 0, media: [], mediaCount: 0 },
 ];
 
-let server, base, posts;
+let server, base, posts, aiEnabled = false;
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     let pathname;
@@ -37,7 +37,7 @@ test.beforeAll(async () => {
     const ext = path.extname(file);
     const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".ico": "image/x-icon" }[ext] || "application/octet-stream";
     const data = ext === ".html"
-      ? fs.readFileSync(file, "utf8").replace("__SANCTUM_CONFIG__", JSON.stringify({ categories, reactions, tipsEnabled: false }))
+      ? fs.readFileSync(file, "utf8").replace("__SANCTUM_CONFIG__", JSON.stringify({ categories, reactions, tipsEnabled: false, aiEnabled }))
       : fs.readFileSync(file);
     res.writeHead(200, { "Content-Type": mime, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' data:; connect-src 'self'" });
     res.end(data);
@@ -46,7 +46,7 @@ test.beforeAll(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 test.afterAll(async () => { await new Promise((resolve) => server.close(resolve)); });
-test.beforeEach(() => { posts = sample(); });
+test.beforeEach(() => { posts = sample(); aiEnabled = false; });
 
 function statsFixture(days = 30) {
   return {
@@ -129,6 +129,63 @@ async function login(page) {
   await page.locator("#form-admin-login button[type=submit]").click();
   await expect(page.locator("#admin-panel")).toBeVisible();
 }
+
+for (const theme of ["light", "dark", "moon"]) for (const width of [360, 1280]) test(`AI drafts, citations and rechecks in ${theme} ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  aiEnabled = true;
+  await open(page, theme, "#/admin"); await login(page);
+  await page.locator("#btn-new-post").click();
+  const runId = "ai_" + "b".repeat(32);
+  const draft = { title: "A careful start", category: "reflection", content: "Keep looking and begin slowly.", tags: ["morning"], citations: [{ chunkId: "chunk_a", quote: "A small, careful beginning." }] };
+  const run = { runId, status: "passed", draft, sources: [{ chunkId: "chunk_a", postId: "post_a", title: "A quiet morning", text: "A small, careful beginning." }], evaluation: { passed: true, issues: [] }, usage: { inputTokens: 120, outputTokens: 80 }, elapsedMs: 2000 };
+  await page.route("**/api/ai/**", async (route) => {
+    if (route.request().url().endsWith("/evaluate")) {
+      const body = route.request().postDataJSON();
+      expect(body.runId).toBe(runId); expect(body.draft.content).toBe("My revision.");
+      return route.fulfill({ json: { run: { ...run, runId: "ai_" + "c".repeat(32) } } });
+    }
+    return route.fulfill({ json: { run } });
+  });
+  await page.locator("#compose-ai summary").click();
+  await page.locator("#ai-prompt").fill("A reflection on slow beginnings");
+  await page.locator("#ai-generate").click();
+  await expect(page.locator("#compose-post-title")).toHaveValue(draft.title);
+  await expect(page.locator("#compose-status")).toHaveValue("draft");
+  await expect(page.locator("#ai-status")).toContainText("Checks passed");
+  await expect(page.locator("#ai-result a")).toHaveAttribute("href", "#/post/post_a");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator("#compose-content").fill("My revision.");
+  await expect(page.locator("#ai-status")).toContainText("Text changed");
+  await page.locator("#ai-evaluate").click();
+  await expect(page.locator("#ai-status")).toContainText("Checks passed");
+  const saved = page.waitForRequest((req) => req.url().endsWith("/api/posts") && req.method() === "POST");
+  await page.locator("#btn-save").click();
+  expect((await saved).postDataJSON().aiRunId).toBe("ai_" + "c".repeat(32));
+  expect(errors).toEqual([]);
+});
+
+test("AI preserves edits during inference and handles failure", async ({ page }) => {
+  aiEnabled = true;
+  await open(page, "dark", "#/admin"); await login(page);
+  await page.locator("#btn-new-post").click(); await page.locator("#compose-ai summary").click();
+  let finish, started;
+  const ready = new Promise((resolve) => { started = resolve; });
+  await page.route("**/api/ai/draft", async (route) => {
+    started(); await new Promise((resolve) => { finish = resolve; });
+    return route.fulfill({ json: { run: { runId: "ai_" + "d".repeat(32), draft: { title: "Generated", category: "note", content: "Generated text", tags: [] }, evaluation: { passed: true }, sources: [] } } });
+  });
+  await page.locator("#ai-prompt").fill("An idea"); await page.locator("#ai-generate").click(); await ready;
+  await page.locator("#compose-content").fill("My typing should survive"); finish();
+  await expect(page.locator("#ai-status")).toContainText("Your edits are kept");
+  await expect(page.locator("#compose-content")).toHaveValue("My typing should survive");
+  await page.route("**/api/ai/draft", (route) => route.fulfill({ status: 502, json: { error: "AI provider unavailable." } }));
+  await page.locator("#ai-generate").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible(); await page.locator("#confirm-yes").click();
+  await expect(page.locator("#ai-status")).toHaveText("AI provider unavailable.");
+  await expect(page.locator("#compose-content")).toHaveValue("My typing should survive");
+});
 
 test("board filters, navigation, and theme persistence", async ({ page }) => {
   await open(page);
@@ -480,7 +537,7 @@ test("stats handles ranges, retries, empty and disabled states, and clears on lo
   await expect(page.locator("#stats-range")).toHaveValue("30");
   await page.locator("#stats-range").selectOption("7");
   await expect(page.locator(".stats-bar")).toHaveCount(7);
-  await page.locator("summary").click();
+  await page.locator("#stats-content summary").click();
   await expect(page.locator(".stats-table-scroll tbody tr")).toHaveCount(7);
   let mode = "error";
   await page.route("**/api/analytics/summary?**", async (route) => {
