@@ -1,3 +1,4 @@
+import { initStats, showStats, clearStats } from "./stats.js";
 import { api } from "./api.js";
 import { setToken, saveSession, clearSession } from "./auth.js";
 import { escHtml, escAttr, formatDate, formatDateTime, postPublishState } from "./utils.js";
@@ -40,11 +41,13 @@ async function adminAuth(e) {
 }
 
 function adminLogout() {
+  clearStats();
   clearSession();
   location.hash = "#/";
 }
 
 export function showAdminLogin() {
+  clearStats();
   $("form-admin-login").classList.remove("hidden");
   $("admin-panel").classList.add("hidden");
   $("btn-admin-logout").classList.add("hidden");
@@ -54,6 +57,9 @@ export async function showAdminPanel() {
   $("form-admin-login").classList.add("hidden");
   $("admin-panel").classList.remove("hidden");
   $("btn-admin-logout").classList.remove("hidden");
+  clearStats();
+  $("btn-admin-posts").setAttribute("aria-pressed", "true");
+  $("btn-admin-stats").setAttribute("aria-pressed", "false");
   hideCompose();
   await loadAdminPosts();
 }
@@ -120,6 +126,15 @@ function rowHtml({ p, st }) {
 }
 
 export function initAdmin() {
+  initStats();
+  $("btn-admin-posts").addEventListener("click", showAdminPanel);
+  $("btn-admin-stats").addEventListener("click", () => {
+    hideCompose();
+    $("admin-list-view").classList.add("hidden");
+    $("btn-admin-posts").setAttribute("aria-pressed", "false");
+    $("btn-admin-stats").setAttribute("aria-pressed", "true");
+    void showStats();
+  });
   initCompose(loadAdminPosts);
   $("btn-admin-logout").addEventListener("click", adminLogout);
   $("form-admin-login").addEventListener("submit", adminAuth);

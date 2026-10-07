@@ -1,3 +1,5 @@
+import { beginNavigation } from "./analytics.js";
+import { clearStats } from "./stats.js";
 import { state } from "./state.js";
 import { getToken } from "./auth.js";
 import { CATEGORIES } from "./config.js";
@@ -11,6 +13,9 @@ import { tip } from "./tip.js";
 // The board filter state lives in the URL hash; see board-params.js.
 export function route() {
   const hash = location.hash || "#/";
+  clearStats();
+  const key = hash.startsWith("#/post/") ? hash.split("?")[0] : hash.startsWith("#/admin") ? "admin" : "board";
+  const navigation = beginNavigation(key);
   const views = ["board-view", "post-view", "admin-view"];
   views.forEach((v) =>
     document.getElementById(v).classList.add("hidden"),
@@ -21,7 +26,7 @@ export function route() {
     // Every post opens at the top — including older/newer jumps and direct loads,
     // which would otherwise keep the previous post's scroll offset.
     window.scrollTo(0, 0);
-    loadPost(hash.slice(7));
+    loadPost(hash.slice(7), navigation);
   } else if (hash.startsWith("#/admin")) {
     document.getElementById("admin-view").classList.remove("hidden");
     if (getToken()) showAdminPanel();
@@ -45,6 +50,6 @@ export function route() {
     state.tag = tag;
     const input = document.getElementById("search-input");
     if (input.value !== q) input.value = q; // don't disrupt the caret while typing
-    loadBoard();
+    loadBoard(navigation);
   }
 }

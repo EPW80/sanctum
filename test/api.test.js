@@ -51,6 +51,8 @@ before(async () => {
       MONGODB_URI,
       NODE_ENV: "test",
       STRIPE_SECRET_KEY: "",
+      ANALYTICS_ENABLED: "true",
+      PUBLIC_URL: `http://localhost:${PORT}`,
     },
     stdio: "ignore",
   });
@@ -552,4 +554,144 @@ test("tip: amount must be whitelisted", async () => {
 test("tip: malformed session id is 400", async () => {
   assert.equal((await api("GET", "/api/tip/not-a-session")).status, 400);
   assert.equal((await api("GET", "/api/tip/cs_short")).status, 400);
+});
+
+// === Anonymous daily analytics ===
+async function analyticsSummary(days = 7) {
+  return (await api("GET", `/api/analytics/summary?days=${days}`, { token: TOKEN })).json();
+}
+const pageview = (body, token) => api("POST", "/api/analytics/pageview", { body, token });
+
+test("analytics: private summary and strict input validation", async () => {
+  assert.equal((await api("GET", "/api/analytics/summary")).status, 401);
+  assert.equal((await api("GET", "/api/analytics/summary", { token: "bad" })).status, 401);
+  for (const days of ["0", "8", "91", "7.0", "7&days=30"]) {
+    assert.equal((await api("GET", `/api/analytics/summary?days=${days}`, { token: TOKEN })).status, 400);
+  }
+  for (const body of [null, [], {}, { target: "admin" }, { target: "board", postId: "post_a" }, { target: "post", postId: {} }, { target: "board", referrer: "https://news.test/path" }, { target: "board", search: "private" }]) {
+    assert.equal((await pageview(body)).status, 400);
+  }
+  assert.equal((await pageview({ target: "board", referrer: "a".repeat(2000) })).status, 413);
+  const data = await analyticsSummary();
+  assert.equal(data.daily.length, 7);
+  assert.equal(data.timezone, "UTC");
+  for (const days of [30, 90]) assert.equal((await analyticsSummary(days)).daily.length, days);
+});
+
+test("analytics: concurrent totals, normalized sources, and owner exclusion", async () => {
+  const { post } = await (await createPost({ title: "analytics post" })).json();
+  const before = await analyticsSummary();
+  const results = await Promise.all(Array.from({ length: 20 }, () => pageview({ target: "post", postId: post.postId, referrer: "NEWS.EXAMPLE" })));
+  assert.ok(results.every((r) => r.status === 204));
+  assert.equal((await pageview({ target: "board", referrer: "localhost" })).status, 204);
+  assert.equal((await pageview({ target: "board" }, TOKEN)).status, 204);
+  const after = await analyticsSummary();
+  assert.equal(after.totals.pageviews - before.totals.pageviews, 21);
+  assert.equal(after.topPosts.find((p) => p.postId === post.postId).pageviews, 20);
+  assert.ok(after.sources.some((r) => r.source === "news.example"));
+  assert.ok(after.sources.some((r) => r.source === "direct / internal"));
+  const dailyTotal = after.daily.reduce((n, d) => n + d.pageviews, 0);
+  assert.equal(after.totals.pageviews, dailyTotal);
+  assert.equal(after.daily.filter((d) => d.pageviews > 0).length, 1);
+  assert.equal((await pageview({ target: "post", postId: "post_1234567890_abcd" })).status, 404);
+});
+
+test("analytics: hidden posts excluded, historical titles protected", async () => {
+  const { post } = await (await createPost({ title: "private later" })).json();
+  await pageview({ target: "post", postId: post.postId });
+  await api("PUT", `/api/posts/${post.postId}`, { token: TOKEN, body: { status: "draft" } });
+  assert.equal((await pageview({ target: "post", postId: post.postId })).status, 404);
+  assert.equal((await analyticsSummary()).topPosts.find((p) => p.postId === post.postId).title, "Unavailable post");
+  await api("DELETE", `/api/posts/${post.postId}`, { token: TOKEN });
+  assert.equal((await analyticsSummary()).topPosts.find((p) => p.postId === post.postId).title, "Unavailable post");
+  const { post: scheduled } = await (await createPost({ publishAt: new Date(Date.now() + 86400000).toISOString() })).json();
+  assert.equal((await pageview({ target: "post", postId: scheduled.postId })).status, 404);
+});
+
+test("analytics: reactions are recorded after success, excluding owner", async () => {
+  const { post } = await (await createPost()).json();
+  const before = await analyticsSummary();
+  await api("POST", `/api/posts/${post.postId}/react`, { body: { type: "star" } });
+  await api("POST", `/api/posts/${post.postId}/react`, { token: TOKEN, body: { type: "star" } });
+  await api("POST", `/api/posts/${post.postId}/react`, { body: { type: "invalid" } });
+  const after = await analyticsSummary();
+  assert.equal(after.totals.reactions - before.totals.reactions, 1);
+  assert.equal(after.reactions.star - before.reactions.star, 1);
+  const detail = await (await api("GET", `/api/posts/${post.postId}`, { token: TOKEN })).json();
+  assert.equal(detail.post.reactions.star, 2);
+});
+
+test("analytics: retention enforced before TTL cleanup and ranking ties are stable", async () => {
+  await mongoose.connect(MONGODB_URI);
+  try {
+    const { Traffic, Reactions } = require("../lib/analytics");
+    const day = new Date(new Date().toISOString().slice(0, 10));
+    await Traffic.create([
+      { day, page: "board", source: "expired.test", count: 10000, expiresAt: new Date(Date.now() - 1000) },
+      { day: new Date(+day - 90 * 86400000), page: "board", source: "old.test", count: 10000, expiresAt: new Date(Date.now() + 86400000) },
+      ...["tie-b.test", "tie-a.test"].map((source) => ({ day, page: "board", source, count: 3, expiresAt: new Date(+day + 90 * 86400000) })),
+    ]);
+    await Reactions.create({ day, postId: "post_1234567890_abcd", type: "moon", count: 10000, expiresAt: new Date(Date.now() - 1000) });
+    const data = await analyticsSummary(90);
+    assert.ok(!data.sources.some((r) => ["expired.test", "old.test"].includes(r.source)));
+    assert.ok(data.totals.pageviews < 10000);
+    assert.ok(data.totals.reactions < 10000);
+    assert.deepEqual(data.sources.filter((r) => r.source.startsWith("tie-")).map((r) => r.source), ["tie-a.test", "tie-b.test"]);
+  } finally { await mongoose.disconnect(); }
+});
+
+test("analytics: aggregate write failure does not fail views or reactions", async () => {
+  const { post } = await (await createPost()).json();
+  await mongoose.connect(MONGODB_URI);
+  const { Traffic, Reactions } = require("../lib/analytics");
+  try {
+    await Promise.all([Traffic.init(), Reactions.init()]);
+    for (const model of [Traffic, Reactions]) {
+      await mongoose.connection.db.command({ collMod: model.collection.name, validator: { $expr: { $eq: [1, 0] } }, validationLevel: "strict", validationAction: "error" });
+    }
+    assert.equal((await pageview({ target: "post", postId: post.postId })).status, 204);
+    const reaction = await api("POST", `/api/posts/${post.postId}/react`, { body: { type: "bloom" } });
+    assert.equal(reaction.status, 200);
+    assert.equal((await reaction.json()).reactions.bloom, 1);
+    const detail = await api("GET", `/api/posts/${post.postId}`, { token: TOKEN });
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).post.reactions.bloom, 1);
+  } finally {
+    for (const model of [Traffic, Reactions]) {
+      await mongoose.connection.db.command({ collMod: model.collection.name, validator: {} });
+    }
+    await mongoose.disconnect();
+  }
+});
+
+test("analytics: disabling stops collection and exposes the disabled state", async () => {
+  const disabledPort = PORT + 1000;
+  const base = `http://localhost:${disabledPort}`;
+  const disabled = spawn("node", ["server.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(disabledPort), AUTH_TOKEN: TOKEN, MONGODB_URI,
+      NODE_ENV: "test", STRIPE_SECRET_KEY: "", ANALYTICS_ENABLED: "false", PUBLIC_URL: base },
+    stdio: "ignore",
+  });
+  try {
+    const deadline = Date.now() + 10000;
+    for (;;) {
+      try { if ((await (await fetch(base + "/health")).json()).status === "ok") break; } catch { /* Starting. */ }
+      if (Date.now() > deadline) throw new Error("disabled server did not start");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const before = await analyticsSummary();
+    const headers = { Authorization: `Bearer ${TOKEN}` };
+    const result = await fetch(base + "/api/analytics/summary", { headers });
+    assert.deepEqual(await result.json(), { enabled: false });
+    assert.equal((await fetch(base + "/api/analytics/summary")).status, 401);
+    const html = await (await fetch(base)).text();
+    assert.match(html, /"analyticsEnabled":false/);
+    assert.equal((await fetch(base + "/api/analytics/pageview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target: "board" }) })).status, 204);
+    const { post } = await (await createPost()).json();
+    const reaction = await fetch(base + `/api/posts/${post.postId}/react`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "moon" }) });
+    assert.equal(reaction.status, 200);
+    assert.equal((await reaction.json()).reactions.moon, 1);
+    assert.deepEqual((await analyticsSummary()).totals, before.totals);
+  } finally { disabled.kill("SIGKILL"); }
 });

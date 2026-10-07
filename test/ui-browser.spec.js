@@ -48,6 +48,16 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise((resolve) => server.close(resolve)); });
 test.beforeEach(() => { posts = sample(); });
 
+function statsFixture(days = 30) {
+  return {
+    enabled: true, days, timezone: "UTC", totals: { pageviews: 18, reactions: 3 },
+    daily: Array.from({ length: days }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 7 - days + i)).toISOString().slice(0, 10), pageviews: i === days - 1 ? 18 : 0, reactions: i === days - 1 ? 3 : 0 })),
+    topPosts: [{ postId: "post_a", title: "A quiet morning", pageviews: 18 }],
+    sources: [{ source: "direct / internal", pageviews: 18 }],
+    reactions: { skull: 1, star: 2, bloom: 0, moon: 0 },
+  };
+}
+
 async function mockApi(page) {
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -55,6 +65,11 @@ async function mockApi(page) {
     const method = req.method();
     const auth = req.headers().authorization === "Bearer test-token";
     const answer = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (url.pathname === "/api/analytics/pageview") return route.fulfill({ status: 204 });
+    if (url.pathname === "/api/analytics/summary") {
+      if (!auth) return answer({ error: "unauthorized" }, 401);
+      return answer(statsFixture(Number(url.searchParams.get("days") || 30)));
+    }
     if (url.pathname === "/api/auth/check") return answer(auth ? { ok: true } : { error: "invalid token" }, auth ? 200 : 401);
     if (url.pathname === "/api/counts") {
       const publicPosts = posts.filter((p) => p.status !== "draft" && (!p.publishAt || p.publishAt <= new Date().toISOString()));
@@ -387,3 +402,195 @@ for (const [name, width, height] of [["desktop", 1280, 800], ["mobile", 390, 844
     }
   }
 }
+
+test("analytics counts visits but excludes board filters and owner browsing", async ({ page }) => {
+  const views = [];
+  page.on("request", (req) => { if (req.url().endsWith("/api/analytics/pageview")) views.push(req.postDataJSON()); });
+  await open(page);
+  await expect.poll(() => views.length).toBe(1);
+  await page.locator(".cat-tab[data-cat=poem]").click();
+  await expect(page.locator(".post-card")).toHaveCount(1);
+  await page.locator("#search-input").fill("rain");
+  await expect(page).toHaveURL(/q=rain/);
+  await expect(page.locator(".post-card")).toHaveCount(1);
+  expect(views).toHaveLength(1);
+  await page.locator(".post-card").click();
+  await expect.poll(() => views.length).toBe(2);
+  expect(views[1]).toMatchObject({ target: "post", postId: "post_b" });
+  await page.locator("#btn-post-back").click();
+  await expect.poll(() => views.length).toBe(3);
+  await page.reload();
+  await expect.poll(() => views.length).toBe(4);
+  await page.evaluate(() => { location.hash = "#/post/missing"; });
+  await expect(page.locator("#post-content")).toContainText("post not found");
+  expect(views).toHaveLength(4);
+  await page.evaluate(() => { location.hash = "#/admin"; });
+  await login(page);
+  await page.evaluate(() => { location.hash = "#/post/post_a"; });
+  await expect(page.locator(".post-full-title")).toContainText("A quiet morning");
+  expect(views).toHaveLength(4);
+});
+
+test("analytics collection failure leaves content usable and strips referrer URLs", async ({ page }) => {
+  await mockApi(page);
+  const events = [];
+  await page.route("**/api/analytics/pageview", async (route) => {
+    events.push(route.request().postDataJSON());
+    await route.abort();
+  });
+  await page.goto(base, { referer: "https://news.example/private?secret=value" });
+  await expect(page.locator(".post-card")).toHaveCount(2);
+  await expect.poll(() => events.length).toBe(1);
+  expect(events[0]).toEqual({ target: "board", referrer: "news.example" });
+  await page.locator(".post-card").first().click();
+  await expect(page.locator(".post-full-title")).toContainText("A quiet morning");
+  await expect.poll(() => events.length).toBe(2);
+  expect(events[1].referrer).toBe("news.example");
+});
+
+test("rapid post navigation discards superseded loads and pageviews", async ({ page }) => {
+  await open(page);
+  const views = [];
+  page.on("request", (req) => { if (req.url().endsWith("/api/analytics/pageview")) views.push(req.postDataJSON()); });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let requested = false;
+  await page.route("**/api/posts/post_a", async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ post: sample()[0] }) });
+  });
+  await page.evaluate(() => { location.hash = "#/post/post_a"; });
+  await expect.poll(() => requested).toBe(true);
+  await page.evaluate(() => { location.hash = "#/post/post_b"; });
+  await expect(page.locator(".post-full-title")).toContainText("After the rain");
+  release();
+  await expect.poll(() => views.filter((v) => v.target === "post").length).toBe(1);
+  expect(views.find((v) => v.target === "post").postId).toBe("post_b");
+  await expect(page.locator(".post-full-title")).toContainText("After the rain");
+});
+
+test("stats handles ranges, retries, empty and disabled states, and clears on logout", async ({ page }) => {
+  await open(page, "light", "#/admin");
+  await expect(page.locator("#stats-view")).toBeHidden();
+  await login(page);
+  await page.locator("#btn-admin-stats").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".stats-cards")).toContainText("18");
+  await expect(page.locator("#stats-range")).toHaveValue("30");
+  await page.locator("#stats-range").selectOption("7");
+  await expect(page.locator(".stats-bar")).toHaveCount(7);
+  await page.locator("summary").click();
+  await expect(page.locator(".stats-table-scroll tbody tr")).toHaveCount(7);
+  let mode = "error";
+  await page.route("**/api/analytics/summary?**", async (route) => {
+    const data = statsFixture(90);
+    if (mode === "error") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "failed" }) });
+    if (mode === "empty") {
+      data.totals = { pageviews: 0, reactions: 0 };
+      data.daily.forEach((d) => { d.pageviews = 0; d.reactions = 0; });
+      data.topPosts = []; data.sources = []; data.reactions = {};
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mode === "disabled" ? { enabled: false } : data) });
+  });
+  await page.locator("#stats-range").selectOption("90");
+  await expect(page.locator("#stats-status")).toHaveText("could not load stats");
+  mode = "empty";
+  await page.locator("#stats-retry").click();
+  await expect(page.locator("#stats-status")).toContainText("no activity");
+  await expect(page.locator(".stats-bar")).toHaveCount(90);
+  mode = "disabled";
+  await page.locator("#stats-range").selectOption("30");
+  await expect(page.locator("#stats-status")).toHaveText("analytics is disabled");
+  await expect(page.locator("#stats-content")).toBeEmpty();
+  await page.locator("#btn-admin-logout").click();
+  await expect(page.locator("#stats-content")).toBeEmpty();
+  expect(await page.evaluate(() => sessionStorage.getItem("sanctum_admin_token"))).toBeNull();
+});
+
+test("stats ignores stale range responses and responses after navigation", async ({ page }) => {
+  await open(page, "dark", "#/admin");
+  await login(page);
+  await page.locator("#btn-admin-stats").click();
+  await expect(page.locator(".stats-bar")).toHaveCount(30);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let requested = false;
+  await page.route("**/api/analytics/summary?days=7", async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(statsFixture(7)) });
+  });
+  await page.locator("#stats-range").selectOption("7");
+  await expect.poll(() => requested).toBe(true);
+  await page.locator("#stats-range").selectOption("90");
+  await expect(page.locator(".stats-bar")).toHaveCount(90);
+  release();
+  await expect(page.locator(".stats-bar")).toHaveCount(90);
+  let releaseAfterNavigation;
+  const heldAfterNavigation = new Promise((resolve) => { releaseAfterNavigation = resolve; });
+  let requestedAfterNavigation = false;
+  await page.route("**/api/analytics/summary?days=30", async (route) => {
+    requestedAfterNavigation = true;
+    await heldAfterNavigation;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(statsFixture()) });
+  });
+  await page.locator("#stats-range").selectOption("30");
+  await expect.poll(() => requestedAfterNavigation).toBe(true);
+  await page.locator("#btn-admin-posts").click();
+  releaseAfterNavigation();
+  await expect(page.locator("#stats-content")).toBeEmpty();
+  await expect(page.locator("#admin-list-view")).toBeVisible();
+});
+
+for (const theme of ["light", "dark", "moon"]) {
+  for (const width of [360, 1280]) {
+    test(`stats responsive ${theme} ${width}`, async ({ page }) => {
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.setViewportSize({ width, height: 844 });
+      await open(page, theme, "#/admin");
+      await login(page);
+      await page.locator("#btn-admin-stats").click();
+      await expect(page.locator(".stats-cards")).toBeVisible();
+      await expect(page.locator("#stats-view")).toContainText("A quiet morning");
+      await expect(page.locator(".stats-chart")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath("stats.png") });
+    });
+  }
+}
+
+test("analytics excludes pagination and failed or superseded board loads", async ({ page }) => {
+  await mockApi(page);
+  const views = [];
+  page.on("request", (req) => { if (req.url().endsWith("/api/analytics/pageview")) views.push(req.postDataJSON()); });
+  await page.route("**/api/posts", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ posts: sample().slice(0, 2), hasMore: true, nextCursor: "older" }) }));
+  await page.route("**/api/posts?before=older", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ posts: [{ ...sample()[2], status: "published" }], hasMore: false }) }));
+  await page.goto(base);
+  await expect.poll(() => views.length).toBe(1);
+  await page.locator("#load-more").click();
+  await expect(page.locator(".post-card")).toHaveCount(3);
+  expect(views).toHaveLength(1);
+  await page.route("**/api/posts", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "failed" }) }));
+  await page.reload();
+  await expect(page.locator("#board-error")).toContainText("could not load posts");
+  expect(views).toHaveLength(1);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let requested = false;
+  await page.route("**/api/posts", async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ posts: sample().slice(0, 2), hasMore: false }) });
+  });
+  await page.reload();
+  await expect.poll(() => requested).toBe(true);
+  await page.evaluate(() => { location.hash = "#/post/post_a"; });
+  await expect(page.locator(".post-full-title")).toContainText("A quiet morning");
+  await expect.poll(() => views.length).toBe(2);
+  release();
+  expect(views[1]).toMatchObject({ target: "post", postId: "post_a" });
+  await expect(page.locator("#post-view")).toBeVisible();
+});

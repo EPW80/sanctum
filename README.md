@@ -103,3 +103,42 @@ See [CLAUDE.md](CLAUDE.md) for architecture details and conventions, and [docs/f
 ## Deployment
 
 Configured for Railway (`railway.toml`, `nixpacks.toml`, `start.sh`).
+
+## Visitor analytics
+
+After logging in at `#/admin`, select **stats** for daily pageviews, popular posts,
+referral hostnames, and reaction totals. Choose the last 7, 30 (default), or 90 UTC
+calendar days, including today. The chart has an expandable daily totals table.
+
+A pageview means a successful public board or post display. Initial loads,
+reloads, and navigation between views count; board searches, filters, pagination,
+failed loads, admin screens, and browsing with an admin token do not. Successful
+anonymous reactions are counted server-side. Existing lifetime counters remain
+separate and can differ from these browser-recorded, date-range totals. No history
+is inferred from lifetime counters.
+
+Referrals use the original document referrer's hostname for every view in that
+page's lifetime. Missing and same-site referrers appear as **direct / internal**.
+Paths, query strings, search terms, visitor IPs, user agents, cookies, and visitor
+or session IDs are not stored in analytics. Counts measure recorded activity,
+not unique visitors; blockers, automated requests, and forged events can affect them.
+
+MongoDB stores daily aggregates in `analyticstraffics` and `analyticsreactions`,
+with atomic increments and unique dimension indexes. Aggregates expire 90 days
+after their UTC day begins; queries exclude expired records even before MongoDB's
+TTL cleanup runs. Analytics starts on release and retains no raw event history.
+Deleted or unpublished posts appear as **Unavailable post** in historical rankings.
+
+Set `ANALYTICS_ENABLED=false` to stop collection and display the disabled state;
+it defaults to enabled. The switch does not erase existing aggregates. Collection
+failures leave content and reactions usable and log a generic server error.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/api/analytics/pageview` | no | Record `{ target: "board" }` or `{ target: "post", postId }`, with optional `referrer` hostname; returns 204, capped at 1 KB and 120 requests/minute/IP |
+| GET | `/api/analytics/summary?days=30` | yes | Summary, zero-filled daily totals, top ten posts/sources, and reaction breakdown; accepts 7, 30, or 90 days and returns exclusive UTC end boundary |
+
+For release verification, browse the public board and a published post in a
+browser without an admin session, then react once. Log in separately and confirm
+the UTC day's totals and post ranking update. Verify the anonymous summary request
+returns 401 and that disabled analytics leaves public content working.

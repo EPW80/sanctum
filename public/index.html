@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="/css/board.css" />
     <link rel="stylesheet" href="/css/post.css" />
     <link rel="stylesheet" href="/css/admin.css" />
+    <link rel="stylesheet" href="/css/stats.css" />
     <link rel="stylesheet" href="/css/dialogs.css" />
     <link rel="stylesheet" href="/css/ambient.css" />
     <link rel="modulepreload" href="/js/admin.js" />
@@ -304,6 +305,21 @@
         </form>
         <!-- Admin panel (shown after auth): the post list, or the compose view -->
         <div id="admin-panel" class="hidden">
+          <nav class="admin-sections" aria-label="Admin sections">
+            <button type="button" id="btn-admin-posts" class="ghost-btn" aria-pressed="true">posts</button>
+            <button type="button" id="btn-admin-stats" class="ghost-btn" aria-pressed="false">stats</button>
+          </nav>
+          <section id="stats-view" class="hidden" aria-label="Visitor analytics">
+            <div class="stats-heading"><h2>stats</h2>
+              <select id="stats-range" class="pill-select" aria-label="Analytics date range">
+                <option value="7">last 7 days</option><option value="30" selected>last 30 days</option><option value="90">last 90 days</option>
+              </select>
+            </div>
+            <p class="stats-note">UTC calendar days, including today. Recorded views and reactions, not unique visitors. History begins when tracking is enabled.</p>
+            <p id="stats-status" role="status" aria-live="polite"></p>
+            <button type="button" id="stats-retry" class="pill-btn hidden">retry</button>
+            <div id="stats-content"></div>
+          </section>
           <div id="admin-list-view">
             <div class="admin-toolbar">
               <h2>posts</h2>
