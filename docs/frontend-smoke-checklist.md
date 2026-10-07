@@ -64,6 +64,15 @@ Setup: `npm start`, open http://localhost:3000, hard-reload (Ctrl+Shift+R).
       the card doesn't; confirm removes the post and, from compose, returns to the list
 - [ ] "log out" clears the session (`sessionStorage.sanctum_admin_token` gone)
 
+## AI authoring (only when configured)
+
+- [ ] Writing assistant drafts an idea using archive sources and fills the editor as a draft
+- [ ] Source links and exact quotes are visible; usage and evaluation issues are readable
+- [ ] Edits require rechecking before publish/schedule; draft saving stays available
+- [ ] Existing text requires replacement confirmation; typing during inference is preserved
+- [ ] Recent drafts restores saved runs; provider failures leave current text intact
+- [ ] Logout clears assistant results; checks work at 360px/1280px in light/dark/moon
+
 ## Ambient modes
 - [ ] Theme toggle switches and persists
 - [ ] Sun mode on/off; previous theme restored (`sanctum_sun`, `sanctum_sun_prev`)

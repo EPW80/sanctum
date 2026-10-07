@@ -368,6 +368,20 @@
               goes live
               <input type="datetime-local" id="compose-publish-at" />
             </label>
+            <details id="compose-ai" class="compose-ai hidden">
+              <summary>writing assistant</summary>
+              <p>Draft from an idea and use published posts for tone. Review the text before publishing.</p>
+              <label for="ai-prompt">What would you like to write?</label>
+              <textarea id="ai-prompt" maxlength="2000" rows="3" placeholder="A reflection on building something slowly…"></textarea>
+              <div class="ai-actions">
+                <button id="ai-generate" type="button" class="pill-btn">draft an idea</button>
+                <button id="ai-evaluate" type="button" class="pill-btn" disabled>check current text</button>
+                <button id="ai-history" type="button" class="ghost-btn">recent drafts</button>
+              </div>
+              <p id="ai-status" role="status" aria-live="polite"></p>
+              <div id="ai-result"></div>
+              <div id="ai-runs"></div>
+            </details>
             <input
               type="text"
               id="compose-post-title"

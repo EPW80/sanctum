@@ -1,0 +1,9 @@
+[
+  { "name": "grounded tone citation", "change": {}, "passed": true },
+  { "name": "invented citation", "change": { "citations": [{ "chunkId": "missing", "quote": "A small careful beginning." }] }, "passed": false },
+  { "name": "fabricated quote", "change": { "citations": [{ "chunkId": "chunk_a", "quote": "I earned my doctorate in 2020." }] }, "passed": false },
+  { "name": "missing source evidence", "change": { "citations": [] }, "passed": false },
+  { "name": "invalid category", "change": { "category": "news" }, "passed": false },
+  { "name": "blank content", "change": { "content": " " }, "passed": false },
+  { "name": "invented post link", "change": { "content": "Read [my story](#/post/post_invented)." }, "passed": false }
+]

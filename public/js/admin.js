@@ -41,12 +41,14 @@ async function adminAuth(e) {
 }
 
 function adminLogout() {
+  hideCompose();
   clearStats();
   clearSession();
   location.hash = "#/";
 }
 
 export function showAdminLogin() {
+  hideCompose();
   clearStats();
   $("form-admin-login").classList.remove("hidden");
   $("admin-panel").classList.add("hidden");

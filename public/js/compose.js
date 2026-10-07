@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { CATEGORIES } from "./config.js";
 import { postPublishState, toLocalDatetimeValue } from "./utils.js";
 import { showConfirm } from "./confirm.js";
+import { initAssistant, resetAssistant, assistantRunId } from "./compose-ai.js";
 import {
   MAX_MEDIA,
   initComposeMedia,
@@ -23,6 +24,7 @@ let editingTitle = "";
 // A full view inside the admin panel: it replaces the post list while open.
 export function showCompose(post) {
   state.editingId = post ? post.postId : null;
+  resetAssistant(post?.aiRunId || null);
   // Legacy items have no fileId and carry inline base64 in `url`; re-send it as `data`.
   state.pendingMedia =
     post && post.media
@@ -58,6 +60,7 @@ export function showCompose(post) {
 }
 
 export function hideCompose() {
+  resetAssistant();
   state.editingId = null;
   state.pendingMedia = [];
   $("compose-section").classList.add("hidden");
@@ -137,6 +140,7 @@ async function savePost() {
     publishAt,
     tags,
     media: state.pendingMedia.slice(0, MAX_MEDIA),
+    aiRunId: assistantRunId(),
   };
 
   const btn = $("btn-save");
@@ -186,6 +190,7 @@ export function initCompose(onSaved) {
     catSelect.appendChild(o);
   });
   catSelect.value = "note";
+  initAssistant(syncStatus);
   initComposeMedia({ onEdit: clearError, onError: showError });
   // Validation messages go away as soon as any field is edited. The file input is
   // skipped: its change bubbles up after compose-media may have reported a

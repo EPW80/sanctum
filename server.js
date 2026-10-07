@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 
 const analytics = require("./lib/analytics");
+const ai = require("./lib/ai");
 
 const app = express();
 // Trust one production proxy hop to prevent spoofed client IPs.
@@ -65,6 +66,7 @@ function serveIndex(req, res) {
     reactions: REACTIONS,
     tipsEnabled: TIPS_ENABLED,
     analyticsEnabled: analytics.enabled,
+    aiEnabled: ai.enabled,
   }).replace(/</g, "\\u003c");
   const html = INDEX_HTML.replace("__SANCTUM_CONFIG__", () => config);
   res.set(
@@ -549,6 +551,7 @@ const postSchema = new mongoose.Schema({
   status: { type: String, enum: ["draft", "published"], default: "published" },
   publishAt: { type: Date, default: null },
   tags: { type: [String], default: [] },
+  aiRunId: { type: String, default: null },
   skullCount: { type: Number, default: 0, min: 0 },
   reactions: { type: Map, of: Number, default: {} },
   viewCount: { type: Number, default: 0, min: 0 },
@@ -561,6 +564,8 @@ postSchema.index({ status: 1, publishAt: 1 });
 postSchema.index({ tags: 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
+
+ai.mount(app, { Post, categories: CATEGORIES, publicFilter, requireAuth, limiter: writeLimiter });
 
 const analyticsLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -804,6 +809,9 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       if (!tv.valid) return res.status(400).json({ error: tv.error });
       tags = tv.tags;
     }
+    const aiRunId = req.body.aiRunId || null;
+    try { await ai.checkPublication({ title, category: category || "note", content, tags, status: pub.status || "published" }, aiRunId, { Post, publicFilter }); }
+    catch (err) { return res.status(err.status || 503).json({ error: err.status ? err.message : "AI evaluation unavailable." }); }
     let storedMedia = [];
     if (media !== undefined) {
       const mv = validateMedia(media);
@@ -826,6 +834,7 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       status: pub.status || "published",
       publishAt: pub.publishAt ?? null,
       tags,
+      aiRunId,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -879,6 +888,16 @@ app.put(
         if (!tv.valid) return res.status(400).json({ error: tv.error });
         update.tags = tv.tags;
       }
+      const existing = await Post.findOne({ postId: req.params.id }).select("title category content tags status aiRunId updatedAt").lean();
+      if (!existing) return res.status(404).json({ error: "not found" });
+      // Stored provenance persists even when a caller omits or clears it.
+      update.aiRunId = req.body.aiRunId || existing.aiRunId || null;
+      try { await ai.checkPublication({ ...existing, ...update }, update.aiRunId, { Post, publicFilter }); }
+      catch (err) { return res.status(err.status || 503).json({ error: err.status ? err.message : "AI evaluation unavailable." }); }
+      // Commit the same text snapshot checked above, guarded against concurrent edits.
+      for (const key of ["title", "category", "content", "tags", "status"]) {
+        if (update[key] === undefined) update[key] = existing[key];
+      }
       let removedFileIds = [];
       if (media !== undefined) {
         const mv = validateMedia(media);
@@ -901,11 +920,11 @@ app.put(
         }
       }
       const post = await Post.findOneAndUpdate(
-        { postId: req.params.id },
+        { postId: req.params.id, updatedAt: existing.updatedAt },
         update,
         { new: true },
       );
-      if (!post) return res.status(404).json({ error: "not found" });
+      if (!post) return res.status(409).json({ error: "Post changed while saving. Reload it before trying again." });
       if (removedFileIds.length) await deleteMediaFiles(removedFileIds);
       res.json({ post: serializePostForDetail(post) });
     } catch (err) {
