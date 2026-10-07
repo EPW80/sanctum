@@ -142,3 +142,7 @@ For release verification, browse the public board and a published post in a
 browser without an admin session, then react once. Log in separately and confirm
 the UTC day's totals and post ranking update. Verify the anonymous summary request
 returns 401 and that disabled analytics leaves public content working.
+
+## AI writing assistant
+
+Sanctum includes an optional admin writing agent with archive retrieval, source citations, independent evaluations, draft recovery, usage tracking, and a server-enforced publish gate. See [AI authoring setup and workflow](docs/ai-authoring.md). It is disabled until backend OpenAI credentials and a model are configured.
