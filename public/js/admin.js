@@ -42,10 +42,19 @@ async function adminAuth(e) {
 }
 
 function adminLogout() {
-  hideCompose();
-  clearStats();
-  clearSession();
-  location.hash = "#/";
+  leaveCompose(() => {
+    hideCompose();
+    clearStats();
+    clearSession();
+    location.hash = "#/";
+  });
+}
+
+// Shown above the list for edit/delete failures; cleared on the next list load.
+function showListError(msg) {
+  const el = $("admin-list-error");
+  el.textContent = msg;
+  el.classList.toggle("hidden", !msg);
 }
 
 export function showAdminLogin() {
