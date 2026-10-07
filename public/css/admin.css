@@ -459,3 +459,4 @@ html[data-theme="light"] .compose-schedule input { color-scheme: light; }
 .compose-ai a { color: var(--ink); }
 .compose-ai li { margin: var(--space-2) 0 var(--space-2) var(--space-4); font-size: 0.85rem; }
 .compose-ai button:disabled { opacity: 0.5; cursor: wait; }
+.admin-retry { text-align: center; margin-top: 12px; }
