@@ -594,3 +594,92 @@ test("analytics excludes pagination and failed or superseded board loads", async
   expect(views[1]).toMatchObject({ target: "post", postId: "post_a" });
   await expect(page.locator("#post-view")).toBeVisible();
 });
+
+// --- Navigation, error states and unsaved-compose guard ---
+test("search replaces history; one Back leaves the search", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".post-card")).toHaveCount(2);
+  const len0 = await page.evaluate(() => history.length);
+  await page.locator("#search-input").pressSequentially("ra", { delay: 400 });
+  await page.locator("#search-input").pressSequentially("in", { delay: 400 });
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/q=rain/);
+  expect(await page.evaluate(() => history.length)).toBe(len0 + 1);
+  await expect(page.locator(".post-card")).toHaveCount(1);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/q=/);
+  await expect(page.locator(".post-card")).toHaveCount(2);
+});
+
+test("back from a post restores filter and title; scroll restored", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  await open(page, "light", "#/?tag=weather");
+  await expect(page.locator(".post-card")).toHaveCount(1);
+  await page.evaluate(() => { document.body.style.paddingBottom = "2000px"; window.scrollTo(0, 120); });
+  await page.locator(".post-card").first().click();
+  await expect(page.locator(".post-full-title")).toHaveText("After the rain");
+  await expect(page).toHaveTitle("After the rain · sanctum");
+  await page.locator("#btn-post-back").click();
+  await expect(page).toHaveURL(/tag=weather/);
+  await expect(page).toHaveTitle("sanctum");
+  await expect.poll(() => page.evaluate(() => Math.abs(window.scrollY - 120) <= 2)).toBe(true);
+});
+
+test("back after older/newer jump returns to the last board hash", async ({ page }) => {
+  await open(page, "light", "#/?category=thought");
+  await page.locator(".post-card").first().click();
+  await page.locator(".post-nav-card").first().click();
+  await expect(page.locator(".post-full-title")).toHaveText("After the rain");
+  await page.locator("#btn-post-back").click();
+  await expect(page).toHaveURL(/category=thought/);
+});
+
+test("post: 404 vs network/server error with retry", async ({ page }) => {
+  await open(page, "light", "#/post/nope");
+  await expect(page.locator("#post-content")).toContainText("post not found");
+  let fail = true;
+  await page.route("**/api/posts/post_a", (r) => fail ? r.fulfill({ status: 502, contentType: "text/html", body: "<html>bad gateway</html>" }) : r.fallback());
+  await page.goto(base + "/#/post/post_a");
+  await expect(page.locator("#post-content")).toContainText("could not load post");
+  fail = false;
+  await page.locator("#btn-post-retry").click();
+  await expect(page.locator(".post-full-title")).toHaveText("A quiet morning");
+});
+
+test("compose: dirty cancel asks to discard; Ctrl+S saves", async ({ page }) => {
+  await open(page, "light", "#/admin");
+  await login(page);
+  await page.locator("#btn-new-post").click();
+  await page.locator("#btn-cancel-compose").click();
+  await expect(page.locator("#confirm-overlay")).toBeHidden();
+  await expect(page.locator("#admin-list-view")).toBeVisible();
+  await page.locator("#btn-new-post").click();
+  await page.locator("#compose-post-title").fill("Draft title");
+  await page.locator("#btn-cancel-compose").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+  await expect(page.locator("#confirm-heading")).toHaveText("Discard changes?");
+  await page.locator("#btn-confirm-cancel").click();
+  await expect(page.locator("#compose-post-title")).toHaveValue("Draft title");
+  await page.locator("#admin-view h1 a").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+  await page.locator("#btn-confirm-cancel").click();
+  await expect(page).toHaveURL(/#\/admin/);
+  await page.locator("#compose-content").fill("body");
+  await page.keyboard.press("Control+s");
+  await expect(page.locator("#admin-list-view")).toBeVisible();
+  await expect(page.locator(".admin-row-title").first()).toHaveText("Draft title");
+});
+
+test("admin list: failed load shows retry, edit failure shows inline error", async ({ page }) => {
+  let fail = true;
+  await open(page, "light", "#/admin");
+  await page.route((u) => u.pathname === "/api/posts" && u.searchParams.get("status") === "all", (r) => fail ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"boom"}' }) : r.fallback());
+  await login(page);
+  await expect(page.locator("#admin-post-list")).toContainText("could not load posts");
+  fail = false;
+  await page.locator("[data-action=retry]").click();
+  await expect(page.locator(".admin-row")).toHaveCount(3);
+  await page.route("**/api/posts/post_a", (r) => r.fulfill({ status: 500, contentType: "text/plain", body: "oops" }));
+  await page.locator('.admin-row [data-action=edit][data-postid=post_a]').first().click();
+  await expect(page.locator("#admin-list-error")).toHaveText("could not open post: request failed (500)");
+});

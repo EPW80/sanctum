@@ -374,3 +374,34 @@ describe("moon phase", () => {
     near(moon.moonPosition(d, 390, 844).R, 390 * 0.075);
   });
 });
+
+describe("excerpt", () => {
+  test("short text is returned whole, whitespace collapsed", () => {
+    assert.equal(utils.excerpt("  a\n\nb  c ", 180), "a b c");
+  });
+  test("long text is cut at a word boundary with an ellipsis", () => {
+    const out = utils.excerpt("alpha beta gamma delta epsilon", 14);
+    assert.equal(out, "alpha beta…");
+    assert.ok(out.length <= 15);
+  });
+  test("trailing punctuation is dropped before the ellipsis", () => {
+    assert.equal(utils.excerpt("one, two, three four", 9), "one, two…");
+  });
+  test("a single long word is hard-cut", () => {
+    assert.equal(utils.excerpt("x".repeat(20), 5), "xxxxx…");
+  });
+  test("handles empty input", () => {
+    assert.equal(utils.excerpt(undefined), "");
+  });
+});
+
+describe("apiErrorMessage", () => {
+  test("prefers the server's JSON error", () => {
+    assert.equal(utils.apiErrorMessage(400, { error: "title is required" }), "title is required");
+  });
+  test("falls back by status for non-JSON bodies", () => {
+    assert.equal(utils.apiErrorMessage(413, null), "upload too large");
+    assert.equal(utils.apiErrorMessage(404, null), "not found");
+    assert.equal(utils.apiErrorMessage(502, null), "request failed (502)");
+  });
+});

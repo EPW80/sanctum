@@ -18,6 +18,8 @@ let wasPublished = false;
 // The saved title of the post being edited, for the delete confirm (the title
 // field may hold unsaved edits).
 let editingTitle = "";
+// True once anything in the open compose view changes; cleared on open and save.
+let dirty = false;
 
 // === Compose ===
 // A full view inside the admin panel: it replaces the post list while open.
@@ -47,6 +49,7 @@ export function showCompose(post) {
   $("compose-publish-at").value =
     st === "scheduled" ? toLocalDatetimeValue(post.publishAt) : "";
   $("compose-delete-row").classList.toggle("hidden", !post);
+  dirty = false;
   clearError();
   syncStatus();
   setPreviewMode(false);
@@ -58,18 +61,37 @@ export function showCompose(post) {
 }
 
 export function hideCompose() {
+  dirty = false;
   state.editingId = null;
   state.pendingMedia = [];
   $("compose-section").classList.add("hidden");
   $("admin-list-view").classList.remove("hidden");
 }
 
+// Runs `proceed` straight away, or after the author confirms throwing away
+// unsaved edits. Every in-app way out of compose goes through here.
+export function leaveCompose(proceed) {
+  const open = !$("compose-section").classList.contains("hidden");
+  if (!open || !dirty) return proceed();
+  showConfirm(
+    {
+      heading: "Discard changes?",
+      text: "Your edits to this post haven't been saved.",
+      confirmLabel: "discard",
+    },
+    () => {
+      dirty = false;
+      proceed();
+    },
+  );
+}
+
 export async function editPost(postId) {
   try {
-    const data = await api("GET", `/posts/${postId}`);
+    const data = await api("GET", `/posts/${encodeURIComponent(postId)}`);
     showCompose(data.post);
   } catch (err) {
-    alert("Failed to load post");
+    onListError(`could not open post: ${err.message}`);
   }
 }
 
@@ -98,6 +120,7 @@ function clearError() {
 }
 
 let onChange = async () => {};
+let onListError = () => {};
 let saving = false;
 
 async function savePost() {
@@ -147,6 +170,7 @@ async function savePost() {
     } else {
       await api("POST", "/posts", body);
     }
+    dirty = false;
     hideCompose();
     await onChange();
   } catch (err) {
@@ -165,20 +189,23 @@ export function confirmDeletePost(postId, title) {
   };
   showConfirm(opts, async () => {
     try {
-      await api("DELETE", `/posts/${postId}`);
+      await api("DELETE", `/posts/${encodeURIComponent(postId)}`);
       // Only leave compose if the deleted post is the one open in it.
       if (state.editingId === postId) hideCompose();
       await onChange();
     } catch (err) {
-      alert(err.message);
+      if (state.editingId === postId) showError(`delete failed: ${err.message}`);
+      else onListError(`delete failed: ${err.message}`);
     }
   });
 }
 
-// onSaved runs after a save or delete so the admin list can refresh. It is
+// onSaved runs after a save or delete so the admin list can refresh; onError
+// reports failures that happen while the list (not compose) is showing. Both are
 // injected (rather than imported) so compose and admin don't import each other.
-export function initCompose(onSaved) {
+export function initCompose(onSaved, onError) {
   onChange = onSaved;
+  onListError = onError;
   const catSelect = $("compose-category");
   CATEGORIES.forEach((c) => {
     const o = document.createElement("option");
@@ -186,12 +213,20 @@ export function initCompose(onSaved) {
     catSelect.appendChild(o);
   });
   catSelect.value = "note";
-  initComposeMedia({ onEdit: clearError, onError: showError });
+  initComposeMedia({
+    onEdit: () => {
+      dirty = true;
+      clearError();
+    },
+    onError: showError,
+  });
   // Validation messages go away as soon as any field is edited. The file input is
   // skipped: its change bubbles up after compose-media may have reported a
   // too-big/too-many error, and compose-media clears the slot itself first.
   const clearOnEdit = (e) => {
-    if (e.target.id !== "media-file-input") clearError();
+    if (e.target.id === "media-file-input") return;
+    dirty = true;
+    clearError();
   };
   const section = $("compose-section");
   section.addEventListener("input", clearOnEdit);
@@ -199,7 +234,20 @@ export function initCompose(onSaved) {
   $("btn-new-post").addEventListener("click", () => showCompose());
   $("btn-save").addEventListener("click", savePost);
   $("compose-status").addEventListener("change", syncStatus);
-  $("btn-cancel-compose").addEventListener("click", hideCompose);
+  $("btn-cancel-compose").addEventListener("click", () => leaveCompose(hideCompose));
+  // Cmd/Ctrl+S saves from anywhere in the compose view.
+  section.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      savePost();
+    }
+  });
+  // Reload / tab close while dirty gets the browser's own "leave site?" prompt.
+  window.addEventListener("beforeunload", (e) => {
+    if (!dirty || section.classList.contains("hidden")) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
   $("compose-delete-btn").addEventListener("click", () => {
     if (state.editingId) confirmDeletePost(state.editingId, editingTitle);
   });

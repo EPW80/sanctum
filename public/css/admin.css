@@ -451,3 +451,5 @@ html[data-theme="light"] .compose-schedule input { color-scheme: light; }
   .admin-login { margin-top: 48px; padding: 24px; }
   .compose-title-input { font-size: 1.6rem; }
 }
+
+.admin-retry { text-align: center; margin-top: 12px; }

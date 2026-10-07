@@ -1,6 +1,10 @@
 import { getToken } from "./auth.js";
+import { apiErrorMessage } from "./utils.js";
 
 // === API ===
+// Errors carry the HTTP status (0 for a network failure) so callers can tell
+// "not found" from "unreachable". A non-JSON error page (proxy 502, body-parser
+// 413) still yields a readable message instead of a JSON parse error.
 export async function api(method, path, body) {
   const opts = { method, headers: {} };
   const token = getToken();
@@ -9,8 +13,17 @@ export async function api(method, path, body) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
   }
-  const res = await fetch(`/api${path}`, opts);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "request failed");
-  return data;
+  let res;
+  try {
+    res = await fetch(`/api${path}`, opts);
+  } catch {
+    throw Object.assign(new Error("network error — check your connection"), { status: 0 });
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch { /* non-JSON body */ }
+  if (!res.ok)
+    throw Object.assign(new Error(apiErrorMessage(res.status, data)), { status: res.status });
+  return data || {};
 }

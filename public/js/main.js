@@ -1,7 +1,7 @@
 // Entry point. storage-migration MUST stay the first import: it rewrites legacy
 // exxk_* keys to sanctum_* before any other module reads storage.
 import "./storage-migration.js";
-import { route } from "./router.js";
+import { route, cameFromBoard, lastBoardHash } from "./router.js";
 import { toggleTheme, toggleMoon, toggleSun } from "./theme.js";
 import { initBoard } from "./board.js";
 import { initPost } from "./post.js";
@@ -19,8 +19,8 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#btn-moon-board, #btn-moon-admin, #btn-moon-post"))
     toggleMoon();
 });
-initBoard();
-initPost();
+initBoard(route);
+initPost({ cameFromBoard, lastBoardHash });
 initAdmin();
 initConfirm();
 initTip();
