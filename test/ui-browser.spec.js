@@ -837,3 +837,29 @@ test("returning to the board keeps load-more pages so scroll can be restored", a
   await expect(page.locator(".post-card")).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
 });
+
+test("an AI draft loaded from recent drafts counts as unsaved compose", async ({ page }) => {
+  aiEnabled = true;
+  await open(page, "light", "#/admin"); await login(page);
+  await page.locator("#btn-new-post").click(); await page.locator("#compose-ai summary").click();
+  const run = { runId: "ai_" + "e".repeat(32), status: "passed", draft: { title: "From history", category: "note", content: "Recovered text", tags: [] }, evaluation: { passed: true, issues: [] }, sources: [] };
+  await page.route("**/api/ai/runs", (route) => route.fulfill({ json: { runs: [run] } }));
+  await page.route(`**/api/ai/runs/${run.runId}`, (route) => route.fulfill({ json: { run } }));
+  await page.locator("#ai-history").click();
+  await page.locator("#ai-runs button").click();
+  await expect(page.locator("#compose-post-title")).toHaveValue("From history");
+  await page.locator("#btn-cancel-compose").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+  await expect(page.locator("#confirm-heading")).toHaveText("Discard changes?");
+});
+
+test("logout from dirty compose asks first", async ({ page }) => {
+  await open(page, "light", "#/admin"); await login(page);
+  await page.locator("#btn-new-post").click();
+  await page.locator("#compose-post-title").fill("Unsaved");
+  await page.locator("#btn-admin-logout").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+  await page.locator("#btn-confirm-cancel").click();
+  await expect(page.locator("#compose-post-title")).toHaveValue("Unsaved");
+  await expect(page).toHaveURL(/#\/admin/);
+});

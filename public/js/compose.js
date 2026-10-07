@@ -63,6 +63,7 @@ export function showCompose(post) {
 }
 
 export function hideCompose() {
+  dirty = false;
   resetAssistant();
   state.editingId = null;
   state.pendingMedia = [];
@@ -219,8 +220,19 @@ export function initCompose(onSaved, onError) {
     catSelect.appendChild(o);
   });
   catSelect.value = "note";
-  initAssistant(syncStatus);
-  initComposeMedia({ onEdit: clearError, onError: showError });
+  // An assistant draft is written into the fields directly (no input event), so
+  // it marks compose dirty itself.
+  initAssistant(() => {
+    dirty = true;
+    syncStatus();
+  });
+  initComposeMedia({
+    onEdit: () => {
+      dirty = true;
+      clearError();
+    },
+    onError: showError,
+  });
   // Validation messages go away as soon as any field is edited. The file input is
   // skipped: its change bubbles up after compose-media may have reported a
   // too-big/too-many error, and compose-media clears the slot itself first.
