@@ -683,3 +683,17 @@ test("admin list: failed load shows retry, edit failure shows inline error", asy
   await page.locator('.admin-row [data-action=edit][data-postid=post_a]').first().click();
   await expect(page.locator("#admin-list-error")).toHaveText("could not open post: request failed (500)");
 });
+
+test("typed search survives a tab hashchange that lands during the debounce", async ({ page }) => {
+  await open(page, "light", "#/?category=poem");
+  await expect(page.locator(".post-card")).toHaveCount(1);
+  // The hashchange fires after the input event, so route() rewrites the input
+  // from the hash before the debounced search runs.
+  await page.evaluate(() => {
+    location.hash = "#/";
+    const input = document.getElementById("search-input");
+    input.value = "quiet";
+    input.dispatchEvent(new Event("input"));
+  });
+  await expect(page).toHaveURL(/q=quiet/);
+});

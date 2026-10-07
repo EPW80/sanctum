@@ -187,9 +187,12 @@ export function initBoard(reroute) {
   let pushed = false;
   const input = document.getElementById("search-input");
   input.addEventListener("input", () => {
+    // Capture now: a route() that lands during the debounce (e.g. a tab click)
+    // rewrites the input from the hash, and the typed query must survive it.
+    const val = input.value.trim();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      const next = boardHash(input.value.trim(), state.category, state.tag);
+      const next = boardHash(val, state.category, state.tag);
       if (next === (location.hash || "#/")) return;
       if (pushed) {
         history.replaceState(null, "", next);
