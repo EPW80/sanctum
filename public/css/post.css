@@ -359,3 +359,5 @@
   .nav-newer { text-align: left; grid-column: auto; }
   .audio-card { gap: 10px; padding: 12px 14px; }
 }
+
+.post-retry { text-align: center; margin-top: 16px; }

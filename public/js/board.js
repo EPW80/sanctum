@@ -6,6 +6,7 @@ import { boardHash } from "./board-params.js";
 import {
   escHtml,
   escAttr,
+  excerpt,
   groupByMonth,
   mediaTypeHtml,
   readingTime,
@@ -58,9 +59,22 @@ export async function loadBoard(navigation) {
   return fetchPosts(false, navigation);
 }
 
+// Returning from a post to the same filters: re-show the pages already loaded
+// (including any "load more" pages) so the saved scroll offset still exists.
+// False when there is nothing usable cached; the caller then loads fresh.
+export function showCachedBoard(navigation) {
+  if (loadingFirstPage || state.loadingMore || !state.posts.length) return false;
+  renderCategoryNav();
+  renderTagFilter();
+  renderPostList();
+  trackPageview(navigation, "board");
+  return true;
+}
+
 // append=false replaces the list; append=true pulls the next page via the cursor.
 async function fetchPosts(append, navigation) {
   let loaded = false;
+  let focusAfter = null;
   if (append && (state.loadingMore || !state.hasMore)) return;
   const version = append ? requestVersion : ++requestVersion;
   const errEl = document.getElementById("board-error");
@@ -73,8 +87,6 @@ async function fetchPosts(append, navigation) {
     renderPostList();
   }
   try {
-    // Tab counts refresh with each fresh list; on "load more" they stay as-is.
-    if (!append) await fetchCounts();
     const params = new URLSearchParams();
     if (state.category) params.set("category", state.category);
     if (state.tag) params.set("tag", state.tag);
@@ -84,10 +96,15 @@ async function fetchPosts(append, navigation) {
     if (append && state.nextOffset)
       params.set("offset", String(state.nextOffset));
     const qs = params.toString() ? `?${params}` : "";
-    const data = await api("GET", `/posts${qs}`);
+    // Tab counts refresh with each fresh list (in parallel); on "load more" they stay as-is.
+    const [data] = await Promise.all([
+      api("GET", `/posts${qs}`),
+      append ? null : fetchCounts(),
+    ]);
     if (version !== requestVersion || (navigation && !isCurrentNavigation(navigation))) return;
     loaded = true;
     const fresh = data.posts || [];
+    focusAfter = append && fresh.length ? fresh[0].postId : null;
     state.posts = append ? state.posts.concat(fresh) : fresh;
     state.hasMore = !!data.hasMore;
     state.nextCursor = data.nextCursor || null;
@@ -109,6 +126,8 @@ async function fetchPosts(append, navigation) {
       renderCategoryNav();
       renderTagFilter();
       renderPostList();
+      // The "load more" button was just replaced; move focus to the first new post.
+      if (focusAfter) list.querySelector(`[href="#/post/${CSS.escape(focusAfter)}"]`)?.focus();
       if (loaded && navigation) trackPageview(navigation, "board");
     }
   }
@@ -118,9 +137,7 @@ const monthDay = (ts) =>
   new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 function postRow(p) {
-  const excerpt = stripMarkdown(p.content || "")
-    .slice(0, 180)
-    .replace(/\n/g, " ");
+  const text = excerpt(stripMarkdown(p.content || ""), 180);
   const thumb = p.mediaThumbnail
     ? mediaTypeHtml(p.mediaThumbnail.type, p.mediaThumbnail.url, "thumb")
     : "";
@@ -141,7 +158,7 @@ function postRow(p) {
         <span>${escHtml(readingTime(p.content || ""))}</span>
       </div>
       <div class="post-title">${escHtml(p.title)}</div>
-      <div class="post-excerpt">${escHtml(excerpt)}</div>
+      <div class="post-excerpt">${escHtml(text)}</div>
       ${tagsHtml}
     </div>
     ${thumb}
@@ -174,13 +191,31 @@ function renderPostList() {
   if (lm) lm.addEventListener("click", () => fetchPosts(true));
 }
 
-export function initBoard() {
+// A search owns one history entry: the first update pushes it, and later updates
+// replace it (re-routing by hand, since replaceState fires no hashchange) for as
+// long as the URL is still that entry. Back, a tab click or any other navigation
+// moves the URL off it, so the next search pushes a fresh entry.
+export function initBoard(reroute) {
   let searchTimer = null;
-  document.getElementById("search-input").addEventListener("input", (e) => {
-    const val = e.target.value;
+  let searchEntry = null;
+  const input = document.getElementById("search-input");
+  input.addEventListener("input", () => {
+    // Capture now: a route() that lands during the debounce (e.g. a tab click)
+    // rewrites the input from the hash, and the typed query must survive it.
+    const val = input.value.trim();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      location.hash = boardHash(val.trim(), state.category, state.tag);
+      const next = boardHash(val, state.category, state.tag);
+      const current = location.hash || "#/";
+      if (next === current) return;
+      const replace = current === searchEntry;
+      searchEntry = next;
+      if (replace) {
+        history.replaceState(history.state, "", next);
+        reroute();
+      } else {
+        location.hash = next;
+      }
     }, 250);
   });
   document.getElementById("cat-nav").addEventListener("click", (e) => {

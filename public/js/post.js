@@ -141,10 +141,14 @@ function navCard(label, target, cls) {
 
 export async function loadPost(id, navigation) {
   const el = document.getElementById("post-content");
+  // Clear the previous post so an older/newer jump never shows stale content.
+  el.innerHTML = `<div class="empty-msg" role="status">loading…</div>`;
+  el.setAttribute("aria-busy", "true");
   try {
-    const data = await api("GET", `/posts/${id}`);
+    const data = await api("GET", `/posts/${encodeURIComponent(id)}`);
     if (navigation && !isCurrentNavigation(navigation)) return;
     const p = data.post;
+    document.title = `${p.title} · sanctum`;
     const mediaHtml =
       p.media && p.media.length
         ? `<div class="post-media">${p.media
@@ -221,14 +225,27 @@ export async function loadPost(id, navigation) {
     });
     wireAudioCards(el);
     if (navigation && pubState === "published") trackPageview(navigation, "post", p.postId);
-  } catch {
+  } catch (err) {
     if (navigation && !isCurrentNavigation(navigation)) return;
-    el.innerHTML = `<div class="empty-msg">post not found</div>`;
+    document.title = "sanctum";
+    el.innerHTML =
+      err.status === 404
+        ? `<div class="empty-msg" role="status">post not found</div>`
+        : `<div class="empty-msg" role="status">could not load post</div>
+           <p class="post-retry"><button type="button" class="pill-btn" id="btn-post-retry">retry</button></p>`;
+    const retry = el.querySelector("#btn-post-retry");
+    if (retry) retry.addEventListener("click", () => loadPost(id, navigation));
+  } finally {
+    if (!navigation || isCurrentNavigation(navigation)) el.removeAttribute("aria-busy");
   }
 }
 
-export function initPost() {
+// Back returns to the board as it was (filters, search, scroll). Straight from
+// the board that is history.back(); after older/newer jumps it is the last
+// board hash. The router supplies both, since views don't import it.
+export function initPost({ cameFromBoard, lastBoardHash }) {
   document.getElementById("btn-post-back").addEventListener("click", () => {
-    location.hash = "#/";
+    if (cameFromBoard()) history.back();
+    else location.hash = lastBoardHash();
   });
 }

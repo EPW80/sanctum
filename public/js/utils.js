@@ -54,6 +54,25 @@ export function hexToRgb(h) {
     : { r: 255, g: 255, b: 255 };
 }
 
+// Message for a failed API call: the server's own `error` when it sent JSON,
+// otherwise a readable fallback keyed on the status.
+export function apiErrorMessage(status, data) {
+  if (data && typeof data.error === "string" && data.error) return data.error;
+  if (status === 413) return "upload too large";
+  if (status === 404) return "not found";
+  if (status === 429) return "too many requests — try again shortly";
+  return `request failed (${status})`;
+}
+
+// Plain-text excerpt cut at a word boundary, with an ellipsis when shortened.
+export function excerpt(text, max = 180) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max + 1);
+  const sp = cut.lastIndexOf(" ");
+  return `${(sp > max * 0.6 ? cut.slice(0, sp) : s.slice(0, max)).replace(/[\s.,;:!?-]+$/, "")}…`;
+}
+
 export function readingTime(text) {
   const words = (text || "").trim().split(/\s+/).filter(Boolean).length;
   return `${Math.max(1, Math.round(words / 200))} min read`;

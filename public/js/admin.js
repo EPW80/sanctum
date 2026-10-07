@@ -2,7 +2,7 @@ import { initStats, showStats, clearStats } from "./stats.js";
 import { api } from "./api.js";
 import { setToken, saveSession, clearSession } from "./auth.js";
 import { escHtml, escAttr, formatDate, formatDateTime, postPublishState } from "./utils.js";
-import { initCompose, hideCompose, editPost, confirmDeletePost } from "./compose.js";
+import { initCompose, hideCompose, leaveCompose, editPost, confirmDeletePost } from "./compose.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,6 +15,7 @@ const FILTERS = [
 ];
 let adminFilter = "all";
 let adminPosts = [];
+let loadFailed = false;
 
 // === Admin Auth ===
 function showLoginError(show) {
@@ -41,10 +42,19 @@ async function adminAuth(e) {
 }
 
 function adminLogout() {
-  hideCompose();
-  clearStats();
-  clearSession();
-  location.hash = "#/";
+  leaveCompose(() => {
+    hideCompose();
+    clearStats();
+    clearSession();
+    location.hash = "#/";
+  });
+}
+
+// Shown above the list for edit/delete failures; cleared on the next list load.
+function showListError(msg) {
+  const el = $("admin-list-error");
+  el.textContent = msg;
+  el.classList.toggle("hidden", !msg);
 }
 
 export function showAdminLogin() {
@@ -69,6 +79,7 @@ export async function showAdminPanel() {
 // The list endpoint pages at 50, so follow the cursor until every post (drafts and
 // scheduled included) is in hand — the status tabs count the whole set.
 async function loadAdminPosts() {
+  showListError("");
   try {
     const all = [];
     let before = null;
@@ -79,9 +90,11 @@ async function loadAdminPosts() {
       before = data.hasMore ? data.nextCursor : null;
     } while (before);
     adminPosts = all;
+    loadFailed = false;
   } catch (err) {
+    // Keep whatever was loaded before; never present a failed fetch as "no posts".
     console.error("loadAdminPosts:", err);
-    adminPosts = [];
+    loadFailed = true;
   }
   renderAdmin();
 }
@@ -98,6 +111,12 @@ function renderAdmin() {
 
   const shown = adminFilter === "all" ? rows : rows.filter((r) => r.st === adminFilter);
   const el = $("admin-post-list");
+  if (loadFailed && !adminPosts.length) {
+    el.innerHTML = `<div class="empty-msg admin-empty" role="status">could not load posts</div>
+      <p class="admin-retry"><button type="button" class="pill-btn" data-action="retry">retry</button></p>`;
+    return;
+  }
+  if (loadFailed) showListError("could not refresh posts — showing the last list");
   if (!shown.length) {
     el.innerHTML = `<div class="empty-msg admin-empty">${adminPosts.length ? "nothing here" : "no posts yet"}</div>`;
     return;
@@ -115,7 +134,7 @@ function rowHtml({ p, st }) {
   const id = escAttr(p.postId);
   return `
   <div class="admin-row">
-    <span class="status-dot is-${st}" title="${st}"></span>
+    <span class="status-dot is-${st}" title="${st}"><span class="sr-only">${st}</span></span>
     <button type="button" class="admin-row-main" data-action="edit" data-postid="${id}">
       <span class="admin-row-title">${escHtml(p.title)}</span>
       <span class="admin-row-meta">${escHtml(p.category)} · ${escHtml(when)}</span>
@@ -129,15 +148,15 @@ function rowHtml({ p, st }) {
 
 export function initAdmin() {
   initStats();
-  $("btn-admin-posts").addEventListener("click", showAdminPanel);
-  $("btn-admin-stats").addEventListener("click", () => {
+  $("btn-admin-posts").addEventListener("click", () => leaveCompose(showAdminPanel));
+  $("btn-admin-stats").addEventListener("click", () => leaveCompose(() => {
     hideCompose();
     $("admin-list-view").classList.add("hidden");
     $("btn-admin-posts").setAttribute("aria-pressed", "false");
     $("btn-admin-stats").setAttribute("aria-pressed", "true");
     void showStats();
-  });
-  initCompose(loadAdminPosts);
+  }));
+  initCompose(loadAdminPosts, showListError);
   $("btn-admin-logout").addEventListener("click", adminLogout);
   $("form-admin-login").addEventListener("submit", adminAuth);
   $("admin-token-input").addEventListener("input", () => showLoginError(false));
@@ -151,7 +170,8 @@ export function initAdmin() {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const id = btn.dataset.postid;
-    if (btn.dataset.action === "edit") editPost(id);
+    if (btn.dataset.action === "retry") void loadAdminPosts();
+    else if (btn.dataset.action === "edit") editPost(id);
     else if (btn.dataset.action === "delete") {
       const post = adminPosts.find((p) => p.postId === id);
       confirmDeletePost(id, post ? post.title : "");
