@@ -68,6 +68,9 @@ export function hideCompose() {
   $("admin-list-view").classList.remove("hidden");
 }
 
+export const isComposeDirty = () =>
+  dirty && !$("compose-section").classList.contains("hidden");
+
 // Runs `proceed` straight away, or after the author confirms throwing away
 // unsaved edits. Every in-app way out of compose goes through here.
 export function leaveCompose(proceed) {

@@ -156,16 +156,6 @@ export function initAdmin() {
     void showStats();
   }));
   initCompose(loadAdminPosts, showListError);
-  // In-view links (the header title) leave the admin view; guard unsaved compose.
-  $("admin-view").addEventListener("click", (e) => {
-    const link = e.target.closest("a[href]");
-    if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    leaveCompose(() => {
-      hideCompose();
-      location.hash = link.getAttribute("href");
-    });
-  });
   $("btn-admin-logout").addEventListener("click", adminLogout);
   $("form-admin-login").addEventListener("submit", adminAuth);
   $("admin-token-input").addEventListener("input", () => showLoginError(false));

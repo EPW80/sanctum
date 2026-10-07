@@ -20,10 +20,16 @@ export async function api(method, path, body) {
     throw Object.assign(new Error("network error — check your connection"), { status: 0 });
   }
   let data = null;
+  let readable = true;
   try {
     data = await res.json();
-  } catch { /* non-JSON body */ }
+  } catch {
+    readable = false;
+  }
   if (!res.ok)
     throw Object.assign(new Error(apiErrorMessage(res.status, data)), { status: res.status });
-  return data || {};
+  // A truncated or malformed success body must fail, not look like an empty result.
+  if (!readable || !data || typeof data !== "object")
+    throw Object.assign(new Error("unexpected response from server"), { status: res.status });
+  return data;
 }

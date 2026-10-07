@@ -236,7 +236,7 @@ export async function loadPost(id, navigation) {
     const retry = el.querySelector("#btn-post-retry");
     if (retry) retry.addEventListener("click", () => loadPost(id, navigation));
   } finally {
-    el.removeAttribute("aria-busy");
+    if (!navigation || isCurrentNavigation(navigation)) el.removeAttribute("aria-busy");
   }
 }
 

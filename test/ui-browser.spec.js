@@ -697,3 +697,86 @@ test("typed search survives a tab hashchange that lands during the debounce", as
   });
   await expect(page).toHaveURL(/q=quiet/);
 });
+
+test("browser Back out of dirty compose asks first; keeping restores the admin URL", async ({ page }) => {
+  await open(page, "light", "#/");
+  await page.evaluate(() => { location.hash = "#/admin"; });
+  await login(page);
+  await page.locator("#btn-new-post").click();
+  await page.locator("#compose-post-title").fill("Unsaved");
+  await page.goBack();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+  await expect(page).toHaveURL(/#\/admin/);
+  await page.locator("#btn-confirm-cancel").click();
+  await expect(page.locator("#compose-post-title")).toHaveValue("Unsaved");
+  await page.goBack();
+  await page.locator("#confirm-yes").click();
+  await expect(page.locator("#board-view")).toBeVisible();
+  await expect(page).not.toHaveURL(/admin/);
+});
+
+test("Markdown preview links are not intercepted by the compose guard", async ({ page }) => {
+  await open(page, "light", "#/admin");
+  await login(page);
+  await page.locator("#btn-new-post").click();
+  await page.locator("#compose-content").fill("[out](https://example.com/)");
+  await page.locator(".compose-mode [data-mode=preview]").click();
+  const popup = page.waitForEvent("popup");
+  await page.locator("#compose-preview a").click();
+  await (await popup).close();
+  await expect(page.locator("#confirm-overlay")).toBeHidden();
+  await expect(page).toHaveURL(/#\/admin/);
+});
+
+test("a malformed success body is an error, not an empty result", async ({ page }) => {
+  await open(page, "light", "#/admin");
+  await login(page);
+  await page.route("**/api/posts/post_a", (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"post":' }));
+  await page.locator('.admin-row [data-action=edit][data-postid=post_a]').first().click();
+  await expect(page.locator("#admin-list-error")).toHaveText("could not open post: unexpected response from server");
+  await expect(page.locator("#compose-section")).toBeHidden();
+});
+
+test("search after Back pushes a new entry instead of replacing the board", async ({ page }) => {
+  await open(page);
+  await page.locator("#search-input").fill("rain");
+  await expect(page).toHaveURL(/q=rain/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/q=/);
+  await page.locator("#search-input").fill("quiet");
+  await expect(page).toHaveURL(/q=quiet/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/#\/$/);
+});
+
+test("in-app back from a post reached by browser Back goes to the board", async ({ page }) => {
+  await open(page, "light", "#/?category=thought");
+  await page.locator(".post-card").first().click();
+  await page.locator(".post-nav-card").first().click();
+  await expect(page.locator(".post-full-title")).toHaveText("After the rain");
+  await page.locator("#btn-post-back").click();
+  await expect(page).toHaveURL(/category=thought/);
+  await page.goBack();
+  await expect(page.locator(".post-full-title")).toHaveText("After the rain");
+  await page.locator("#btn-post-back").click();
+  await expect(page).toHaveURL(/category=thought/);
+  await expect(page.locator("#board-view")).toBeVisible();
+});
+
+test("returning to the board keeps load-more pages so scroll can be restored", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  await mockApi(page);
+  await page.route((u) => u.pathname === "/api/posts" && !u.searchParams.has("before"), (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ posts: sample().slice(0, 2), hasMore: true, nextCursor: "older" }) }));
+  await page.route("**/api/posts?before=older", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ posts: [{ ...sample()[2], status: "published" }], hasMore: false }) }));
+  await page.goto(base + "/#/");
+  await page.locator("#load-more").click();
+  await expect(page.locator(".post-card")).toHaveCount(3);
+  await page.locator(".post-card").nth(2).scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(0);
+  await page.locator(".post-card").nth(2).click();
+  await expect(page.locator(".post-full-title")).toHaveText("Unfinished note");
+  await page.locator("#btn-post-back").click();
+  await expect(page.locator(".post-card")).toHaveCount(3);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+});

@@ -59,6 +59,18 @@ export async function loadBoard(navigation) {
   return fetchPosts(false, navigation);
 }
 
+// Returning from a post to the same filters: re-show the pages already loaded
+// (including any "load more" pages) so the saved scroll offset still exists.
+// False when there is nothing usable cached; the caller then loads fresh.
+export function showCachedBoard(navigation) {
+  if (loadingFirstPage || state.loadingMore || !state.posts.length) return false;
+  renderCategoryNav();
+  renderTagFilter();
+  renderPostList();
+  trackPageview(navigation, "board");
+  return true;
+}
+
 // append=false replaces the list; append=true pulls the next page via the cursor.
 async function fetchPosts(append, navigation) {
   let loaded = false;
@@ -179,12 +191,13 @@ function renderPostList() {
   if (lm) lm.addEventListener("click", () => fetchPosts(true));
 }
 
-// Typing replaces the current history entry (and re-routes by hand, since
-// replaceState fires no hashchange), so Back doesn't step through every partial
-// query. The first keystroke of a search pushes one entry, so Back still leaves it.
+// A search owns one history entry: the first update pushes it, and later updates
+// replace it (re-routing by hand, since replaceState fires no hashchange) for as
+// long as the URL is still that entry. Back, a tab click or any other navigation
+// moves the URL off it, so the next search pushes a fresh entry.
 export function initBoard(reroute) {
   let searchTimer = null;
-  let pushed = false;
+  let searchEntry = null;
   const input = document.getElementById("search-input");
   input.addEventListener("input", () => {
     // Capture now: a route() that lands during the debounce (e.g. a tab click)
@@ -193,17 +206,18 @@ export function initBoard(reroute) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       const next = boardHash(val, state.category, state.tag);
-      if (next === (location.hash || "#/")) return;
-      if (pushed) {
-        history.replaceState(null, "", next);
+      const current = location.hash || "#/";
+      if (next === current) return;
+      const replace = current === searchEntry;
+      searchEntry = next;
+      if (replace) {
+        history.replaceState(history.state, "", next);
         reroute();
       } else {
-        pushed = true;
         location.hash = next;
       }
     }, 250);
   });
-  input.addEventListener("blur", () => { pushed = false; });
   document.getElementById("cat-nav").addEventListener("click", (e) => {
     const tab = e.target.closest(".cat-tab");
     if (!tab) return;

@@ -1,33 +1,57 @@
-import { beginNavigation, isCurrentNavigation } from "./analytics.js";
+import { beginNavigation } from "./analytics.js";
 import { clearStats } from "./stats.js";
 import { state } from "./state.js";
 import { getToken } from "./auth.js";
 import { CATEGORIES } from "./config.js";
 import { parseBoardParams } from "./board-params.js";
-import { loadBoard } from "./board.js";
+import { loadBoard, showCachedBoard } from "./board.js";
 import { loadPost } from "./post.js";
 import { showAdminPanel, showAdminLogin } from "./admin.js";
+import { isComposeDirty, leaveCompose, hideCompose } from "./compose.js";
 import { tip } from "./tip.js";
 
 // === Router ===
 // The board filter state lives in the URL hash; see board-params.js.
 // Board → post → back should land where the reader left off: remember the last
 // board hash and its scroll offset, and restore both when returning.
+// Each history entry is stamped once, when first created, with the hash it was
+// opened from. Back/Forward revisit entries without restamping them, so the stamp
+// says what history.back() really reaches from here.
 let prevKind = null;
+let currentHash = null;
 let boardReturn = { hash: "#/", scrollY: 0 };
 
-export const cameFromBoard = () => prevKind === "board-to-post";
+const isBoardHash = (h) => !h.startsWith("#/post/") && !h.startsWith("#/admin");
+export const cameFromBoard = () => {
+  const from = history.state?.from;
+  return typeof from === "string" && isBoardHash(from);
+};
 export const lastBoardHash = () => boardReturn.hash;
 
 export function route() {
   const hash = location.hash || "#/";
+  // Hash navigation (browser Back/Forward, links) out of admin with unsaved
+  // compose edits: re-push the admin URL (so the entry we landed on is left
+  // intact and the next Back asks again) and ask first. Discarding re-applies the
+  // navigation; keeping leaves the editor exactly as it was.
+  if (currentHash?.startsWith("#/admin") && !hash.startsWith("#/admin") && isComposeDirty()) {
+    history.pushState({ from: hash }, "", currentHash);
+    leaveCompose(() => {
+      hideCompose();
+      location.hash = hash;
+    });
+    return;
+  }
+  if (!history.state || !("from" in history.state))
+    history.replaceState({ ...history.state, from: currentHash }, "");
+  currentHash = hash;
   clearStats();
   const key = hash.startsWith("#/post/") ? hash.split("?")[0] : hash.startsWith("#/admin") ? "admin" : "board";
   const kind = key === "board" ? "board" : key === "admin" ? "admin" : "post";
   const wasBoard = prevKind === "board";
-  const returning = kind === "board" && prevKind?.endsWith("post") && hash === boardReturn.hash;
+  const returning = kind === "board" && prevKind === "post" && hash === boardReturn.hash;
   if (wasBoard && kind !== "board") boardReturn.scrollY = window.scrollY;
-  prevKind = kind === "post" && wasBoard ? "board-to-post" : kind;
+  prevKind = kind;
   const navigation = beginNavigation(key);
   const views = ["board-view", "post-view", "admin-view"];
   views.forEach((v) =>
@@ -66,9 +90,10 @@ export function route() {
     const input = document.getElementById("search-input");
     if (input.value !== q) input.value = q; // don't disrupt the caret while typing
     boardReturn.hash = location.hash || "#/";
-    const scrollY = returning ? boardReturn.scrollY : null;
-    loadBoard(navigation).then(() => {
-      if (scrollY != null && isCurrentNavigation(navigation)) window.scrollTo(0, scrollY);
-    });
+    if (returning && showCachedBoard(navigation)) {
+      window.scrollTo(0, boardReturn.scrollY);
+      return;
+    }
+    loadBoard(navigation);
   }
 }
