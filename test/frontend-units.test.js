@@ -202,6 +202,19 @@ describe("board params", () => {
     assert.equal(params.boardHash("", null, null), "#/");
     assert.equal(params.boardHash("a b", "note", "t"), "#/?category=note&tag=t&q=a+b");
   });
+  test("postIdFromHash keeps clean ids as-is", () => {
+    assert.equal(params.postIdFromHash("#/post/post_1785480704820_2kbjhk"), "post_1785480704820_2kbjhk");
+  });
+  test("postIdFromHash strips junk added by shared links", () => {
+    const id = "post_1785480704820_2kbjhk";
+    for (const h of [`#/post/${id}/`, `#/post/${id}//`, `#/post/${id}?ref=x`, `#/post/${id}/?ref=x`,
+      `#/post/${id}%2F`, `#/post/${id}/extra`, `#/post/${id}%20`]) {
+      assert.equal(params.postIdFromHash(h), id, h);
+    }
+  });
+  test("postIdFromHash survives a malformed escape", () => {
+    assert.equal(params.postIdFromHash("#/post/post_1_abcd%E0"), "post_1_abcd%E0");
+  });
   test("boardHash and parseBoardParams round-trip", () => {
     const h = params.boardHash("what & why?", "poem", "a/b");
     assert.deepEqual(params.parseBoardParams(h, cats), { q: "what & why?", category: "poem", tag: "a/b" });
