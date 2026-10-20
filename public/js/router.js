@@ -3,7 +3,7 @@ import { clearStats } from "./stats.js";
 import { state } from "./state.js";
 import { getToken } from "./auth.js";
 import { CATEGORIES } from "./config.js";
-import { parseBoardParams } from "./board-params.js";
+import { parseBoardParams, postIdFromHash } from "./board-params.js";
 import { loadBoard, showCachedBoard } from "./board.js";
 import { loadPost } from "./post.js";
 import { showAdminPanel, showAdminLogin } from "./admin.js";
@@ -46,7 +46,8 @@ export function route() {
     history.replaceState({ ...history.state, from: currentHash }, "");
   currentHash = hash;
   clearStats();
-  const key = hash.startsWith("#/post/") ? hash.split("?")[0] : hash.startsWith("#/admin") ? "admin" : "board";
+  const postId = hash.startsWith("#/post/") ? postIdFromHash(hash) : null;
+  const key = postId !== null ? `#/post/${postId}` : hash.startsWith("#/admin") ? "admin" : "board";
   const kind = key === "board" ? "board" : key === "admin" ? "admin" : "post";
   const wasBoard = prevKind === "board";
   const returning = kind === "board" && prevKind === "post" && hash === boardReturn.hash;
@@ -63,7 +64,7 @@ export function route() {
     // Every post opens at the top — including older/newer jumps and direct loads,
     // which would otherwise keep the previous post's scroll offset.
     window.scrollTo(0, 0);
-    loadPost(hash.slice(7), navigation);
+    loadPost(postId, navigation);
   } else if (hash.startsWith("#/admin")) {
     document.title = "admin · sanctum";
     document.getElementById("admin-view").classList.remove("hidden");

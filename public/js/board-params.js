@@ -11,6 +11,19 @@ export function parseBoardParams(hash, categories) {
     tag: sp.get("tag") || null,
   };
 }
+// "#/post/<id>" → "<id>". Shared links pick up junk the app never writes (a
+// trailing slash, a ?query, percent-encoding), and passing that through makes the
+// API reject the id, so keep only the first path segment, decoded.
+export function postIdFromHash(hash) {
+  const raw = hash.replace(/^#\/post\//, "").split(/[?#]/)[0];
+  let id = raw;
+  try {
+    id = decodeURIComponent(raw);
+  } catch {
+    // malformed %-escape: keep the raw text and let the server reject it
+  }
+  return id.split("/")[0].trim();
+}
 export function boardHash(q, category, tag) {
   const sp = new URLSearchParams();
   if (category) sp.set("category", category);
