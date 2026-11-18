@@ -253,10 +253,12 @@ export function initCompose(onSaved, onError) {
     dirty = true;
     syncStatus();
   });
+  // Only media actually added or removed counts as unsaved; a pick that is
+  // rejected (wrong type, too big, over the limit) leaves the post unchanged.
   initComposeMedia({
-    onEdit: () => {
+    onEdit: clearError,
+    onChange: () => {
       dirty = true;
-      clearError();
     },
     onError: showError,
   });

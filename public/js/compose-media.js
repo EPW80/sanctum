@@ -16,9 +16,11 @@ export function clearMediaPreviews() {
 // Mirrors the server's SAFE_MEDIA_TYPE: SVG and other scriptable types are refused.
 const SAFE_TYPE = /^(image\/(png|jpeg|gif|webp|avif)|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
 
-// Set by initComposeMedia: onEdit runs on any media change (so compose can clear
-// its validation message), onError shows a message in compose's error slot.
+// Set by initComposeMedia: onEdit runs on any media action (so compose can clear
+// its validation message), onChange only when an item is actually added or
+// removed, and onError shows a message in compose's error slot.
 let onEdit = () => {};
+let onChange = () => {};
 let onError = () => {};
 
 // --- Write / preview ---
@@ -67,6 +69,7 @@ function discardMedia(idx) {
 function removeMedia(idx) {
   discardMedia(idx);
   onEdit();
+  onChange();
   renderMediaTiles();
 }
 
@@ -95,6 +98,7 @@ function handleMediaUpload(e, kind = null) {
     const item = { id: genId("media"), type: file.type, file, url };
     state.pendingMedia.push(item);
     if (file.type.startsWith("audio/") && !state.editingId) document.getElementById("compose-category").value = "sound";
+    onChange();
     renderMediaTiles();
     if (file.type.startsWith("audio/")) void readAudioMetadata(item, mediaGeneration);
   });
@@ -117,6 +121,7 @@ async function readAudioMetadata(item, generation) {
 
 export function initComposeMedia(hooks) {
   onEdit = hooks.onEdit;
+  onChange = hooks.onChange || onChange;
   onError = hooks.onError;
   for (const [button, input, kind] of [["choose-audio", "audio-file-input", "audio/"], ["choose-artwork", "artwork-file-input", "image/"]]) {
     document.getElementById(button).onclick = () => document.getElementById(input).click();

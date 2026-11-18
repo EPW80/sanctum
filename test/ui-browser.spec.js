@@ -759,6 +759,35 @@ test("logout from dirty compose asks first", async ({ page }) => {
   await expect(page).toHaveURL(/#\/admin/);
 });
 
+test("media changes count as unsaved compose; rejected picks do not", async ({ page }) => {
+  await open(page, "light", "#/admin"); await login(page);
+  const png = { name: "a.png", mimeType: "image/png", buffer: Buffer.from("not-a-real-png") };
+  // A pick that is rejected outright, from either picker, leaves nothing to discard.
+  await page.locator("#btn-new-post").click();
+  await page.locator("#media-file-input").setInputFiles({ name: "a.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
+  await expect(page.locator("#compose-error")).toContainText("unsupported file type");
+  await page.locator("#audio-file-input").setInputFiles(png);
+  await expect(page.locator("#compose-error")).toContainText("unsupported file type");
+  await page.locator("#btn-cancel-compose").click();
+  await expect(page.locator("#confirm-overlay")).toBeHidden();
+  await expect(page.locator("#admin-list-view")).toBeVisible();
+  // An added file asks before discarding.
+  await page.locator("#btn-new-post").click();
+  await page.locator("#media-file-input").setInputFiles(png);
+  await expect(page.locator(".media-tile")).toHaveCount(1);
+  await page.locator("#btn-cancel-compose").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+  await page.locator("#confirm-yes").click();
+  await expect(page.locator("#admin-list-view")).toBeVisible();
+  // So does a removal on an otherwise clean editor.
+  await page.route("**/api/posts/post_a", (route) => route.fulfill({ json: { post: { ...sample()[0], media: [{ id: "m1", type: "image/png", url: "data:image/png;base64,AA==" }] } } }));
+  await page.locator(".admin-row [data-action=edit][data-postid=post_a]").first().click();
+  await expect(page.locator(".media-tile")).toHaveCount(1);
+  await page.locator(".media-remove").click();
+  await page.locator("#btn-cancel-compose").click();
+  await expect(page.locator("#confirm-overlay")).toBeVisible();
+});
+
 // A real PCM recording lets Chromium exercise decoding, seeking and navigation.
 function wavFixture(seconds = 8) {
   const rate = 8000, samples = rate * seconds;
