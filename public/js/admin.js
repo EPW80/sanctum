@@ -2,7 +2,7 @@ import { initStats, showStats, clearStats } from "./stats.js";
 import { api } from "./api.js";
 import { setToken, saveSession, clearSession } from "./auth.js";
 import { escHtml, escAttr, formatDate, formatDateTime, postPublishState } from "./utils.js";
-import { initCompose, hideCompose, leaveCompose, editPost, confirmDeletePost } from "./compose.js";
+import { initCompose, showCompose, hideCompose, leaveCompose, editPost, confirmDeletePost } from "./compose.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -74,6 +74,7 @@ export async function showAdminPanel() {
   $("btn-admin-stats").setAttribute("aria-pressed", "false");
   hideCompose();
   await loadAdminPosts();
+  if (location.hash.startsWith("#/admin/upload")) showCompose();
 }
 
 // The list endpoint pages at 50, so follow the cursor until every post (drafts and

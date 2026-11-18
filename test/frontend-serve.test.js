@@ -127,7 +127,7 @@ test("every file in public/css is served as CSS", async () => {
   }
 });
 
-test("self-hosted fonts and the pinned moon module are served under the self-only CSP", async () => {
+test("self-hosted fonts are served under the self-only CSP", async () => {
   for (const url of [
     "/fonts/newsreader/files/newsreader-latin-wght-normal.woff2",
     "/fonts/newsreader/files/newsreader-latin-wght-italic.woff2",
@@ -138,9 +138,6 @@ test("self-hosted fonts and the pinned moon module are served under the self-onl
     assert.equal(res.status, 200, url);
     assert.match(res.headers.get("content-type"), /font\/woff2/, url);
   }
-  const moon = await fetch(`${BASE}/vendor/three-r160/three.module.min.js`);
-  assert.equal(moon.status, 200);
-  assert.match(moon.headers.get("content-type"), /javascript/);
   const csp = (await fetch(`${BASE}/`)).headers.get("content-security-policy");
   assert.match(csp, /script-src 'self'/);
   assert.match(csp, /font-src 'self'/);

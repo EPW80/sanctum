@@ -5,6 +5,8 @@ import { getToken } from "./auth.js";
 import { CATEGORIES } from "./config.js";
 import { parseBoardParams, postIdFromHash } from "./board-params.js";
 import { loadBoard, showCachedBoard } from "./board.js";
+import { loadMusic } from "./music.js";
+import { collectionFromHash } from "./music-data.js";
 import { loadPost } from "./post.js";
 import { showAdminPanel, showAdminLogin } from "./admin.js";
 import { isComposeDirty, leaveCompose, hideCompose } from "./compose.js";
@@ -29,12 +31,20 @@ export const cameFromBoard = () => {
 export const lastBoardHash = () => boardReturn.hash;
 
 export function route() {
-  const hash = location.hash || "#/";
+  let hash = location.hash || "#/";
+  if (hash.startsWith("#/tip/thanks")) {
+    const query = new URLSearchParams(hash.split("?")[1] || "");
+    const sid = query.get("s") || new URLSearchParams(location.search).get("s");
+    history.replaceState(null, "", location.pathname + "#/");
+    hash = "#/";
+    if (sid) void tip.handleReturn(sid);
+  }
+  const collection = collectionFromHash(hash);
   // Hash navigation (browser Back/Forward, links) out of admin with unsaved
   // compose edits: re-push the admin URL (so the entry we landed on is left
   // intact and the next Back asks again) and ask first. Discarding re-applies the
   // navigation; keeping leaves the editor exactly as it was.
-  if (currentHash?.startsWith("#/admin") && !hash.startsWith("#/admin") && isComposeDirty()) {
+  if (currentHash?.startsWith("#/admin") && currentHash !== hash && isComposeDirty()) {
     history.pushState({ from: hash }, "", currentHash);
     leaveCompose(() => {
       hideCompose();
@@ -47,14 +57,18 @@ export function route() {
   currentHash = hash;
   clearStats();
   const postId = hash.startsWith("#/post/") ? postIdFromHash(hash) : null;
-  const key = postId !== null ? `#/post/${postId}` : hash.startsWith("#/admin") ? "admin" : "board";
-  const kind = key === "board" ? "board" : key === "admin" ? "admin" : "post";
+  const key = postId !== null ? `#/post/${postId}` : hash.startsWith("#/admin") ? "admin" : collection;
+  const kind = ["discover", "tracks", "archive"].includes(key) ? "board" : key === "admin" ? "admin" : "post";
   const wasBoard = prevKind === "board";
   const returning = kind === "board" && prevKind === "post" && hash === boardReturn.hash;
   if (wasBoard && kind !== "board") boardReturn.scrollY = window.scrollY;
   prevKind = kind;
   const navigation = beginNavigation(key);
-  const views = ["board-view", "post-view", "admin-view"];
+  document.querySelectorAll("[data-nav]").forEach((link) => {
+    if (kind === "board" && link.dataset.nav === collection) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  const views = ["board-view", "post-view", "admin-view", "music-view"];
   views.forEach((v) =>
     document.getElementById(v).classList.add("hidden"),
   );
@@ -72,19 +86,16 @@ export function route() {
     else showAdminLogin();
   } else {
     document.title = "sanctum";
-    document.getElementById("board-view").classList.remove("hidden");
-    // Returning from Stripe Checkout: verify the session, then scrub its id from
-    // the URL (replaceState, so this doesn't re-enter the router).
-    if (hash.startsWith("#/tip/thanks")) {
-      const qi = hash.indexOf("?");
-      const sid =
-        (qi >= 0
-          ? new URLSearchParams(hash.slice(qi + 1)).get("s")
-          : null) || new URLSearchParams(location.search).get("s");
-      history.replaceState(null, "", location.pathname + "#/");
-      if (sid) tip.handleReturn(sid);
-    }
+    document.getElementById(collection === "archive" ? "board-view" : "music-view").classList.remove("hidden");
     const { q, category, tag } = parseBoardParams(hash, CATEGORIES);
+    document.getElementById("global-search-input").value = collection === "archive" ? "" : q;
+    if (collection !== "archive") {
+      boardReturn.hash = hash;
+      const result = loadMusic(collection, q, navigation, returning);
+      if (returning) window.scrollTo(0, boardReturn.scrollY);
+      else if (!wasBoard) window.scrollTo(0, 0);
+      return result;
+    }
     state.category = category;
     state.q = q;
     state.tag = tag;

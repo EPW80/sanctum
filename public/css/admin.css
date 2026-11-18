@@ -186,7 +186,7 @@
 }
 .status-dot.is-published { background: var(--success); }
 .status-dot.is-draft { border-color: var(--ink-dim); }
-.status-dot.is-scheduled { background: var(--drizzle-tint); }
+.status-dot.is-scheduled { background: var(--accent-text); }
 .admin-row-main {
   flex: 1;
   min-width: 0;
@@ -201,7 +201,7 @@
   cursor: pointer;
 }
 .admin-row-title {
-  font-family: "Newsreader", serif;
+  font-family: var(--font-display);
   font-size: 1.08rem;
   font-weight: 600;
   white-space: nowrap;
@@ -258,14 +258,14 @@
   border-radius: 8px;
   background: var(--bg-surface);
   color: var(--ink);
-  color-scheme: dark;
+  color-scheme: light;
   font-family: "Manrope", sans-serif;
   font-size: 0.82rem;
   outline: none;
 }
 .compose-schedule input:focus { border-color: var(--ink-dim); }
-/* Native picker icon/popup follow color-scheme; only the light theme is light. */
-html[data-theme="light"] .compose-schedule input { color-scheme: light; }
+/* Native controls follow the fixed light palette. */
+.compose-schedule input { color-scheme: light; }
 
 .compose-title-input {
   width: 100%;
@@ -274,7 +274,7 @@ html[data-theme="light"] .compose-schedule input { color-scheme: light; }
   border: none;
   background: transparent;
   color: var(--ink);
-  font-family: "Newsreader", serif;
+  font-family: var(--font-display);
   font-weight: 600;
   font-size: 2rem;
   line-height: 1.2;

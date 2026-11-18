@@ -138,6 +138,50 @@ test("list: paginates with limit + before cursor and reports hasMore", async () 
   const ids1 = new Set(r1.posts.map((p) => p.postId));
   assert.ok(r2.posts.every((p) => !ids1.has(p.postId)));
 });
+test("list: pagination does not drop posts sharing a createdAt", async () => {
+  // Insert five published posts with an identical createdAt directly, since the
+  // create API always stamps its own distinct timestamp.
+  await mongoose.connect(MONGODB_URI);
+  const ids = [];
+  try {
+    const collection = mongoose.connection.db.collection("posts");
+    const ts = new Date("2060-01-01T00:00:00.000Z");
+    for (let i = 0; i < 5; i++) {
+      const doc = {
+        postId: `post_${Date.now()}_${i.toString(36).padStart(4, "0")}`,
+        title: `tied ${i}`,
+        category: "note",
+        content: `c${i}`,
+        status: "published",
+        publishAt: null,
+        createdAt: ts,
+        updatedAt: ts,
+      };
+      await collection.insertOne(doc);
+      ids.push(doc.postId);
+    }
+  } finally {
+    await mongoose.disconnect();
+  }
+
+  // The future timestamp sorts these five ahead of everything else, so walking the
+  // first pages must surface all five exactly once — none may be dropped by the
+  // createdAt equality edge in the cursor.
+  const seen = new Set();
+  let before = null;
+  let pages = 0;
+  do {
+    const qs = `limit=2${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+    const data = await (await api("GET", `/api/posts?${qs}`)).json();
+    for (const p of data.posts) seen.add(p.postId);
+    before = data.hasMore ? data.nextCursor : null;
+    pages += 1;
+    if (pages > 10) break; // safety valve against an advance failure
+    if (ids.every((id) => seen.has(id))) break;
+  } while (before);
+
+  for (const id of ids) assert.ok(seen.has(id), `tied post dropped: ${id}`);
+});
 
 test("list: search pages by offset with no repeats", async () => {
   for (let i = 0; i < 3; i++) await createPost({ title: `Zpagesearch ${i}`, content: "c" });
@@ -694,4 +738,155 @@ test("analytics: disabling stops collection and exposes the disabled state", asy
     assert.equal((await reaction.json()).reactions.moon, 1);
     assert.deepEqual((await analyticsSummary()).totals, before.totals);
   } finally { disabled.kill("SIGKILL"); }
+});
+
+// Streamed track uploads use the existing post endpoints and GridFS read path.
+function multipartTrack(overrides = {}, { audioBytes = Buffer.from('test-audio'), imageBytes, audioType = 'audio/mpeg' } = {}) {
+  const media = [{ id: 'stream_audio', type: audioType, upload: 'audio', duration: 12.5, peaks: [.1, .8, .4] }];
+  if (imageBytes) media.push({ id: 'stream_cover', type: 'image/png', upload: 'artwork' });
+  const form = new FormData();
+  form.append('post', JSON.stringify({ title: 'streamed track', category: 'sound', content: '', artist: 'Test artist', tags: ['streamtest'], media, ...overrides }));
+  form.append('audio', new Blob([audioBytes], { type: audioType }), 'track.mp3');
+  if (imageBytes) form.append('artwork', new Blob([imageBytes], { type: 'image/png' }), 'cover.png');
+  return form;
+}
+const sendMultipart = (method, path, body, token = TOKEN) => fetch(BASE + path, { method, headers: token ? { Authorization: `Bearer ${token}` } : {}, body });
+async function gridFileCount() {
+  const connection = await mongoose.createConnection(MONGODB_URI).asPromise();
+  try { return await connection.db.collection('media.files').countDocuments(); }
+  finally { await connection.close(); }
+}
+
+test('tracks: multipart audio-only post streams to GridFS with artist, duration and peaks', async () => {
+  const result = await sendMultipart('POST', '/api/posts', multipartTrack({}, { imageBytes: Buffer.from('cover') }));
+  assert.equal(result.status, 201, await result.clone().text());
+  const { post } = await result.json();
+  assert.equal(post.content, ''); assert.equal(post.artist, 'Test artist');
+  assert.equal(post.media[0].duration, 12.5); assert.deepEqual(post.media[0].peaks, [.1, .8, .4]);
+  const range = await api('GET', post.media[0].url, { });
+  assert.equal(await range.text(), 'test-audio');
+  const partial = await fetch(BASE + post.media[0].url, { headers: { Range: 'bytes=0-3' } });
+  assert.equal(partial.status, 206); assert.equal(await partial.text(), 'test');
+  const list = await (await api('GET', '/api/posts?hasAudio=true&tag=streamtest')).json();
+  const track = list.posts.find((p) => p.postId === post.postId);
+  assert.equal(track.audio[0].url, post.media[0].url); assert.equal(track.artwork, post.media[1].url);
+  assert.equal('media' in track, false);
+});
+
+test('tracks: audio filter runs before pagination and hides drafts and scheduled tracks', async () => {
+  await createPost({ title: 'not a recording', tags: ['musiconly'] });
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    const response = await sendMultipart('POST', '/api/posts', multipartTrack({ title: `recording ${i}`, tags: ['musiconly'] }));
+    assert.equal(response.status, 201); ids.push((await response.json()).post.postId);
+  }
+  await sendMultipart('POST', '/api/posts', multipartTrack({ tags: ['musiconly'], status: 'draft' }));
+  await sendMultipart('POST', '/api/posts', multipartTrack({ tags: ['musiconly'], publishAt: '2099-01-01T00:00:00Z' }));
+  const page1 = await (await api('GET', '/api/posts?hasAudio=true&tag=musiconly&limit=2')).json();
+  assert.equal(page1.posts.length, 2); assert.equal(page1.hasMore, true);
+  const page2 = await (await api('GET', `/api/posts?hasAudio=true&tag=musiconly&limit=2&before=${encodeURIComponent(page1.nextCursor)}`)).json();
+  assert.equal(page2.posts.length, 1); assert.equal(page2.hasMore, false);
+  assert.deepEqual(new Set([...page1.posts, ...page2.posts].map((p) => p.postId)), new Set(ids));
+});
+
+test('tracks: auth and metadata failures leave no uploaded files', async () => {
+  const before = await gridFileCount();
+  assert.equal((await sendMultipart('POST', '/api/posts', multipartTrack(), '')).status, 401);
+  const invalid = await sendMultipart('POST', '/api/posts', multipartTrack({ title: '' }));
+  assert.equal(invalid.status, 400);
+  const malformed = new FormData(); malformed.append('post', '{bad');
+  malformed.append('audio', new Blob(['audio'], { type: 'audio/mpeg' }), 'a.mp3');
+  assert.equal((await sendMultipart('POST', '/api/posts', malformed)).status, 400);
+  const unreferenced = multipartTrack({ media: [] });
+  assert.equal((await sendMultipart('POST', '/api/posts', unreferenced)).status, 400);
+  // The downstream finally may complete just after the response is received.
+  for (let i = 0; i < 20 && await gridFileCount() !== before; i++) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(await gridFileCount(), before);
+});
+
+test('tracks: invalid MIME, waveform and artist metadata are rejected', async () => {
+  const badType = await sendMultipart('POST', '/api/posts', multipartTrack({}, { audioType: 'text/html' }));
+  assert.equal(badType.status, 400);
+  for (const patch of [{ artist: {} }, { media: [{ id: 'x', type: 'audio/mpeg', upload: 'audio', peaks: [2] }] }, { media: [{ id: 'x', type: 'audio/mpeg', upload: 'audio', duration: -1 }] }]) {
+    const response = await sendMultipart('POST', '/api/posts', multipartTrack(patch));
+    assert.equal(response.status, 400, await response.text());
+  }
+});
+
+test('tracks: successful replacement deletes old audio; failed replacement preserves it', async () => {
+  const created = await (await sendMultipart('POST', '/api/posts', multipartTrack())).json();
+  const original = created.post;
+  const bad = await sendMultipart('PUT', `/api/posts/${original.postId}`, multipartTrack({ title: '' }));
+  assert.equal(bad.status, 400); assert.equal((await api('GET', original.media[0].url)).status, 200);
+  const saved = await sendMultipart('PUT', `/api/posts/${original.postId}`, multipartTrack({ title: 'replacement', artist: 'New artist' }));
+  assert.equal(saved.status, 200, await saved.clone().text());
+  const updated = (await saved.json()).post;
+  assert.equal(updated.artist, 'New artist'); assert.notEqual(updated.media[0].fileId, original.media[0].fileId);
+  assert.equal((await api('GET', original.media[0].url)).status, 404);
+  assert.equal((await api('GET', updated.media[0].url)).status, 200);
+});
+
+test('tracks: 100MB audio limit is inclusive and artwork retains its 12MB limit', async () => {
+  const bytes = Buffer.alloc(100 * 1024 * 1024);
+  const accepted = await sendMultipart('POST', '/api/posts', multipartTrack({}, { audioBytes: bytes }));
+  assert.equal(accepted.status, 201, await accepted.clone().text());
+  const post = (await accepted.json()).post;
+  const range = await fetch(BASE + post.media[0].url, { headers: { Range: 'bytes=-10' } });
+  assert.equal(range.status, 206); assert.equal((await range.arrayBuffer()).byteLength, 10);
+  const before = await gridFileCount();
+  const tooBig = await sendMultipart('POST', '/api/posts', multipartTrack({}, { audioBytes: Buffer.alloc(bytes.length + 1) }));
+  assert.equal(tooBig.status, 413);
+  const imageTooBig = await sendMultipart('POST', '/api/posts', multipartTrack({}, { imageBytes: Buffer.alloc(12 * 1024 * 1024 + 1) }));
+  assert.equal(imageTooBig.status, 413);
+  assert.equal(await gridFileCount(), before);
+  await api('DELETE', `/api/posts/${post.postId}`, { token: TOKEN });
+});
+
+test('tracks: a disconnected multipart upload removes partial GridFS data', async () => {
+  const http = require('node:http');
+  const before = await gridFileCount();
+  const boundary = 'sanctum-abort-boundary';
+  const metadata = JSON.stringify({ title: 'cancelled', content: '', category: 'sound', media: [{ id: 'a', type: 'audio/mpeg', upload: 'audio' }] });
+  await new Promise((resolve, reject) => {
+    const request = http.request(`${BASE}/api/posts`, { method: 'POST', headers: {
+      Authorization: `Bearer ${TOKEN}`, 'Content-Type': `multipart/form-data; boundary=${boundary}`,
+    } });
+    request.on('error', (error) => { if (error.code === 'ECONNRESET') resolve(); else reject(error); });
+    request.write(`--${boundary}\r\nContent-Disposition: form-data; name="post"\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="cancelled.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n`);
+    request.write(Buffer.alloc(1024 * 1024));
+    setTimeout(() => { request.destroy(); resolve(); }, 100);
+  });
+  for (let i = 0; i < 40; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    if (await gridFileCount() === before) break;
+  }
+  assert.equal(await gridFileCount(), before);
+  const query = await (await api('GET', '/api/posts?q=cancelled')).json();
+  assert.equal(query.posts.length, 0);
+});
+
+test('tracks: inline legacy audio gets a seekable list URL without migration or view increments', async () => {
+  const postId = `post_${Date.now()}_legacya`;
+  const connection = await mongoose.createConnection(MONGODB_URI).asPromise();
+  try {
+    await connection.db.collection('posts').insertOne({ postId, title: 'Legacy sound', category: 'sound', content: '',
+      media: [{ id: 'old_audio', type: 'audio/mpeg', data: 'data:audio/mpeg;base64,' + Buffer.from('legacy recording').toString('base64') }],
+      viewCount: 7, createdAt: new Date(), updatedAt: new Date(), tags: ['legacyrecording'],
+    });
+    const list = await (await api('GET', '/api/posts?hasAudio=true&tag=legacyrecording')).json();
+    assert.equal(list.posts.length, 1);
+    const url = list.posts[0].audio[0].url;
+    assert.equal(url, `/api/posts/${postId}/media/old_audio`);
+    assert.equal(JSON.stringify(list).includes('base64'), false);
+    const full = await api('GET', url);
+    assert.equal(full.status, 200); assert.equal(await full.text(), 'legacy recording');
+    const range = await fetch(BASE + url, { headers: { Range: 'bytes=-9' } });
+    assert.equal(range.status, 206); assert.equal(await range.text(), 'recording');
+    const unsatisfiable = await fetch(BASE + url, { headers: { Range: 'bytes=999-' } });
+    assert.equal(unsatisfiable.status, 416);
+    assert.equal((await connection.db.collection('posts').findOne({ postId })).viewCount, 7);
+    await connection.db.collection('posts').updateOne({ postId }, { $set: { status: 'draft' } });
+    assert.equal((await api('GET', url)).status, 404);
+    assert.equal((await api('GET', url, { token: TOKEN })).status, 200);
+  } finally { await connection.close(); }
 });

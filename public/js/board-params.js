@@ -30,5 +30,5 @@ export function boardHash(q, category, tag) {
   if (tag) sp.set("tag", tag);
   if (q) sp.set("q", q);
   const s = sp.toString();
-  return s ? `#/?${s}` : "#/";
+  return s ? `#/archive?${s}` : "#/archive";
 }

@@ -1,9 +1,8 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script src="/js/appearance-boot.js"></script>
     <title>sanctum</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link
@@ -12,7 +11,6 @@
       title="sanctum"
       href="/feed.xml"
     />
-    <link rel="preload" href="/fonts/newsreader/files/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/manrope/files/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/board.css" />
@@ -20,171 +18,58 @@
     <link rel="stylesheet" href="/css/admin.css" />
     <link rel="stylesheet" href="/css/stats.css" />
     <link rel="stylesheet" href="/css/dialogs.css" />
-    <link rel="stylesheet" href="/css/ambient.css" />
+    <link rel="stylesheet" href="/css/music.css" />
     <link rel="modulepreload" href="/js/admin.js" />
     <link rel="modulepreload" href="/js/analytics.js" />
     <link rel="modulepreload" href="/js/analytics-state.js" />
     <link rel="modulepreload" href="/js/api.js" />
-    <link rel="modulepreload" href="/js/appearance-state.js" />
     <link rel="modulepreload" href="/js/auth.js" />
     <link rel="modulepreload" href="/js/board-params.js" />
     <link rel="modulepreload" href="/js/board.js" />
+    <link rel="modulepreload" href="/js/compose-ai.js" />
     <link rel="modulepreload" href="/js/compose-media.js" />
     <link rel="modulepreload" href="/js/compose.js" />
     <link rel="modulepreload" href="/js/config.js" />
     <link rel="modulepreload" href="/js/confirm.js" />
-    <link rel="modulepreload" href="/js/drizzle.js" />
     <link rel="modulepreload" href="/js/main.js" />
     <link rel="modulepreload" href="/js/markdown.js" />
-    <link rel="modulepreload" href="/js/moon-gl.js" />
-    <link rel="modulepreload" href="/js/moon-phase.js" />
-    <link rel="modulepreload" href="/js/moon.js" />
+    <link rel="modulepreload" href="/js/music-data.js" />
+    <link rel="modulepreload" href="/js/music.js" />
+    <link rel="modulepreload" href="/js/player.js" />
     <link rel="modulepreload" href="/js/post.js" />
     <link rel="modulepreload" href="/js/router.js" />
     <link rel="modulepreload" href="/js/state.js" />
     <link rel="modulepreload" href="/js/stats.js" />
     <link rel="modulepreload" href="/js/storage-migration.js" />
-    <link rel="modulepreload" href="/js/sun.js" />
-    <link rel="modulepreload" href="/js/theme.js" />
     <link rel="modulepreload" href="/js/tip.js" />
+    <link rel="modulepreload" href="/js/upload.js" />
     <link rel="modulepreload" href="/js/utils.js" />
   </head>
   <body>
-    <canvas id="drizzle-canvas"></canvas>
-    <div id="drizzle-ui">
-      <div
-        id="drizzle-panel"
-        class="hidden"
-        role="group"
-        aria-label="Drizzle controls"
-      >
-        <div class="dz-row">
-          <span class="dz-key">mood</span>
-          <div class="dz-seg" data-dz="mood">
-            <button type="button" data-val="drizzle">drizzle</button>
-            <button type="button" data-val="rain">rain</button>
-            <button type="button" data-val="downpour">downpour</button>
-            <button type="button" data-val="storm">storm</button>
-          </div>
-        </div>
-        <div class="dz-row">
-          <span class="dz-key">density</span>
-          <input
-            type="range"
-            data-dz="density"
-            min="0.3"
-            max="2"
-            step="0.1"
-            aria-label="Drizzle density"
-          />
-        </div>
-        <div class="dz-row">
-          <span class="dz-key">tint</span>
-          <div class="dz-swatches" data-dz="tint">
-            <button
-              type="button"
-              data-val="#9fb4c7"
-              style="--sw: #9fb4c7"
-              title="blue-grey"
-              aria-label="blue-grey"
-            ></button>
-            <button
-              type="button"
-              data-val="#e5e5e3"
-              style="--sw: #e5e5e3"
-              title="ink"
-              aria-label="ink"
-            ></button>
-            <button
-              type="button"
-              data-val="#cfe8f3"
-              style="--sw: #cfe8f3"
-              title="pale blue"
-              aria-label="pale blue"
-            ></button>
-            <button
-              type="button"
-              data-val="#b9a98f"
-              style="--sw: #b9a98f"
-              title="sand"
-              aria-label="sand"
-            ></button>
-          </div>
-        </div>
-        <div class="dz-row">
-          <span class="dz-key">splash</span>
-          <button
-            type="button"
-            class="dz-toggle"
-            data-dz="splash"
-            role="switch"
-          ></button>
-        </div>
-        <div class="dz-row">
-          <span class="dz-key">mist</span>
-          <button
-            type="button"
-            class="dz-toggle"
-            data-dz="mist"
-            role="switch"
-          ></button>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <nav class="app-nav" aria-label="Main navigation">
+      <div class="nav-inner">
+        <a class="wordmark" href="#/" aria-label="sanctum home"><span class="brand-wave" aria-hidden="true">▥</span> sanctum</a>
+        <div class="nav-links"><a href="#/" data-nav="discover">Discover</a><a href="#/tracks" data-nav="tracks">Tracks</a><a href="#/archive" data-nav="archive">Archive</a></div>
+        <form id="global-search" role="search"><input id="global-search-input" type="search" aria-label="Search tracks" placeholder="Search for your next favorite" autocomplete="off"/><button aria-label="Search" type="submit">⌕</button></form>
+        <div class="nav-actions">
+          <button id="btn-tip" class="tip-pill hidden" type="button" aria-haspopup="dialog" aria-label="Tip sanctum">
+            <span class="tip-coin" aria-hidden="true"
+              ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ></span>
+            <span class="tip-label">Tip</span>
+          </button>
+          <a href="#/admin/upload" class="upload-link">↑ <span>Upload</span></a>
         </div>
       </div>
-      <button
-        type="button"
-        id="drizzle-hud"
-        aria-expanded="false"
-        aria-label="Drizzle controls"
-      >
-        <span class="dot"></span><span class="label"></span>
-      </button>
-    </div>
-
-    <canvas id="sun-canvas"></canvas>
-    <div id="sun-hud"><span class="dot"></span><span class="label"></span></div>
-    <canvas id="moon-canvas"></canvas>
-    <canvas id="moon-gl-canvas"></canvas>
-    <div id="moon-hud"><span class="dot"></span><span class="label"></span></div>
-
+    </nav>
+    <main id="main-content" tabindex="-1">
+    <div id="music-view"><div class="music-shell" id="music-content"></div></div>
     <!-- Board View -->
-    <div id="board-view">
+    <div id="board-view" class="hidden">
       <header>
         <div class="container">
-          <h1><a href="#/" id="site-title">sanctum</a></h1>
-          <div class="header-actions">
-            <button id="btn-tip" class="tip-pill hidden" aria-haspopup="dialog">
-              <span class="tip-coin" aria-hidden="true"
-                ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-              ></span>
-              tip
-            </button>
-            <button
-              id="btn-sun-board"
-              class="icon-btn"
-              title="Sun mode"
-              aria-label="Toggle sun mode"
-              aria-pressed="false"
-            >
-              ☀
-            </button>
-            <button
-              id="btn-moon-board"
-              class="icon-btn"
-              title="Moon mode"
-              aria-label="Toggle moon mode"
-              aria-pressed="false"
-            >
-              ◐
-            </button>
-            <button
-              id="btn-theme-board"
-              class="icon-btn"
-              title="Toggle theme"
-              aria-label="Toggle theme"
-            >
-              ☽
-            </button>
-          </div>
+          <h1><a href="#/archive" id="site-title">Archive</a></h1>
         </div>
       </header>
       <div class="container">
@@ -213,7 +98,7 @@
 
     <!-- Single Post View -->
     <div id="post-view" class="hidden">
-      <!-- Sticky, blurred bar: back to the board on the left, moon/theme on the right -->
+      <!-- Return to the last collection. -->
       <div class="post-topbar">
         <div class="container">
           <button id="btn-post-back" class="post-back" type="button">
@@ -221,23 +106,6 @@
             <span class="post-back-word">sanctum</span>
           </button>
           <div class="post-topbar-actions">
-            <button
-              id="btn-moon-post"
-              class="icon-btn"
-              title="Moon mode"
-              aria-label="Toggle moon mode"
-              aria-pressed="false"
-            >
-              ◐
-            </button>
-            <button
-              id="btn-theme-post"
-              class="icon-btn"
-              title="Toggle theme"
-              aria-label="Toggle theme"
-            >
-              ☽
-            </button>
           </div>
         </div>
       </div>
@@ -255,32 +123,6 @@
             <span class="admin-brand-label">admin</span>
           </div>
           <div class="header-actions">
-            <button
-              id="btn-sun-admin"
-              class="icon-btn"
-              title="Sun mode"
-              aria-label="Toggle sun mode"
-              aria-pressed="false"
-            >
-              ☀
-            </button>
-            <button
-              id="btn-moon-admin"
-              class="icon-btn"
-              title="Moon mode"
-              aria-label="Toggle moon mode"
-              aria-pressed="false"
-            >
-              ◐
-            </button>
-            <button
-              id="btn-theme-admin"
-              class="icon-btn"
-              title="Toggle theme"
-              aria-label="Toggle theme"
-            >
-              ☽
-            </button>
             <button
               id="btn-admin-logout"
               class="admin-logout hidden"
@@ -333,7 +175,7 @@
                 class="pill-btn pill-btn-primary"
                 type="button"
               >
-                + new post
+                + new upload
               </button>
             </div>
             <nav
@@ -388,6 +230,14 @@
               <div id="ai-result"></div>
               <div id="ai-runs"></div>
             </details>
+            <section id="track-dropzone" class="track-dropzone" aria-label="Track files">
+              <span class="dropzone-icon" aria-hidden="true">↑</span>
+              <div><strong>Your next release starts here.</strong><p>Drop audio up to 100 MB. Cover art is optional.</p></div>
+              <div class="dropzone-actions"><button type="button" id="choose-audio" class="pill-btn pill-btn-primary">Choose audio</button><button type="button" id="choose-artwork" class="pill-btn">Add cover</button></div>
+              <input type="file" id="audio-file-input" accept="audio/*" class="hidden" />
+              <input type="file" id="artwork-file-input" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" class="hidden" />
+            </section>
+            <div class="compose-media" id="media-preview"></div>
             <input
               type="text"
               id="compose-post-title"
@@ -396,6 +246,7 @@
               placeholder="Untitled"
               aria-label="title"
             />
+            <label class="artist-field">Artist<input type="text" id="compose-artist" maxlength="200" placeholder="sanctum" /></label>
             <div class="compose-meta">
               <select
                 id="compose-category"
@@ -423,7 +274,7 @@
               <textarea
                 id="compose-content"
                 class="compose-textarea"
-                placeholder="write something..."
+                placeholder="Tell the story behind this track… (optional for audio)"
                 aria-label="content"
               ></textarea>
               <div class="compose-hint">
@@ -434,7 +285,6 @@
               id="compose-preview"
               class="post-full-content compose-preview hidden"
             ></div>
-            <div class="compose-media" id="media-preview"></div>
             <input
               type="file"
               id="media-file-input"
@@ -442,6 +292,7 @@
               accept="image/png,image/jpeg,image/gif,image/webp,image/avif,audio/*,video/*"
               multiple
             />
+            <div id="upload-status" class="hidden" role="status" aria-live="polite"><progress id="upload-progress" max="100" value="0"></progress><span id="upload-label">Uploading…</span><button type="button" id="upload-cancel" class="ghost-btn">Cancel upload</button></div>
             <div id="compose-error" class="compose-error hidden" role="alert"></div>
             <div id="compose-delete-row" class="compose-delete hidden">
               <button id="compose-delete-btn" class="compose-delete-btn" type="button">
@@ -453,6 +304,19 @@
       </div>
     </div>
 
+    </main>
+    <section class="player-bar" aria-label="Music player">
+      <audio id="global-audio" preload="metadata"></audio>
+      <div class="player-inner">
+        <div class="player-transport"><button id="player-prev" aria-label="Previous track" disabled>◀▏</button><button id="player-play" class="player-main" aria-label="Play" disabled>▶</button><button id="player-next" aria-label="Next track" disabled>▏▶</button></div>
+        <div class="player-position"><span id="player-elapsed">0:00</span><input id="player-seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek current track" disabled /><span id="player-duration">--:--</span></div>
+        <button id="player-mute" aria-label="Mute">◖))</button><input id="player-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
+        <a id="player-track" class="player-track" href="#/tracks"><span class="player-art" aria-hidden="true">♪</span><span><strong id="player-title">Find your next favorite.</strong><small id="player-artist">Made here. Heard everywhere.</small></span></a>
+        <button id="player-queue-toggle" aria-label="Show queue" aria-expanded="false" aria-controls="player-queue">☷</button>
+      </div>
+      <p id="player-status" role="status" aria-live="polite"></p>
+      <div id="player-queue" class="hidden"><div class="queue-heading"><h2>Next up</h2><button id="player-queue-close" aria-label="Close queue">✕</button></div><ol id="queue-list"></ol></div>
+    </section>
     <!-- Confirm Dialog -->
     <div id="confirm-overlay" class="confirm-overlay hidden">
       <div
@@ -481,7 +345,7 @@
         id="tip-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="Tip the journal"
+        aria-label="Support sanctum"
         tabindex="-1"
       >
         <div class="tip-head">
@@ -490,13 +354,15 @@
             ✕
           </button>
         </div>
+        <!-- Shared error line, visible from any stage including a failed return. -->
+        <div id="tip-error" class="error-msg hidden"></div>
 
         <!-- Stage 1: choose amount -->
         <div id="tip-stage-choose">
-          <h2 class="tip-title">Leave a little sun</h2>
+          <h2 class="tip-title">Keep the music going</h2>
           <p class="tip-body">
-            sanctum is free to read and stays that way. If something here was
-            worth your morning, you can put a coin in the jar.
+            sanctum is free to explore. If something here moved you,
+            you can put a coin in the jar.
           </p>
           <div
             class="tip-amounts"
@@ -554,7 +420,6 @@
           <button class="tip-primary" id="btn-tip-send">
             Continue to checkout
           </button>
-          <div id="tip-error" class="error-msg hidden"></div>
           <p class="tip-fine tip-note">
             Charged once, today. You'll finish on Stripe's secure page — your
             card details never reach this site.
@@ -574,7 +439,7 @@
             <p class="tip-fine">
               A receipt is on its way. Nothing else will be charged.
             </p>
-            <button class="tip-back" id="btn-tip-done">Back to reading</button>
+            <button class="tip-back" id="btn-tip-done">Back to listening</button>
           </div>
         </div>
       </div>

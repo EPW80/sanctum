@@ -11,6 +11,9 @@ import {
   readingTime,
   clockTime,
 } from "./utils.js";
+import { tracksForPost } from "./music-data.js";
+import { bindTrackControls, audioCard } from "./player.js";
+import { artworkHtml } from "./music.js";
 import { renderMarkdown } from "./markdown.js";
 
 // === Single Post ===
@@ -38,95 +41,11 @@ async function reactPost(postId, type, btn) {
   }
 }
 
-// Media in the reading view. Images sit in a bare figure; audio becomes the card
-// from the spec — round play button, title, 3px progress bar, mono duration — with
-// a hidden <audio> doing the actual playback; video keeps its native controls.
-function mediaBlock(m, title) {
-  if (!m || !m.type) return "";
+function mediaBlock(m) {
   const src = escAttr(m.url || "");
-  if (m.type.startsWith("image/"))
-    return `<figure class="post-figure"><img src="${src}" alt="" loading="lazy" /></figure>`;
-  if (m.type.startsWith("audio/"))
-    return `<div class="audio-card">
-      <audio class="audio-el" preload="metadata" src="${src}"></audio>
-      <button type="button" class="audio-play" data-title="${escAttr(title)}"
-        aria-label="Play ${escAttr(title)}">
-        <span class="audio-glyph" aria-hidden="true">&#9654;</span>
-      </button>
-      <div class="audio-body">
-        <span class="audio-title">${escHtml(title)}</span>
-        <input type="range" class="audio-track" min="0" max="100" step="0.1"
-          value="0" aria-label="Seek ${escAttr(title)}" />
-      </div>
-      <span class="audio-time">--:--</span>
-    </div>`;
-  if (m.type.startsWith("video/"))
-    return `<figure class="post-figure"><video controls preload="metadata" src="${src}"></video></figure>`;
+  if (m.type?.startsWith("image/")) return `<figure class="post-figure"><img src="${src}" alt="" loading="lazy" /></figure>`;
+  if (m.type?.startsWith("video/")) return `<figure class="post-figure"><video controls preload="metadata" src="${src}"></video></figure>`;
   return "";
-}
-
-// Playback wiring for one post's audio cards: play/pause, position, seek, duration.
-// Only one track plays at a time; a track that fails to load disarms its controls.
-function wireAudioCards(root) {
-  const cards = Array.from(root.querySelectorAll(".audio-card"));
-  const tracks = cards.map((c) => c.querySelector(".audio-el"));
-  cards.forEach((card, i) => {
-    const el = tracks[i];
-    const btn = card.querySelector(".audio-play");
-    const glyph = btn.querySelector(".audio-glyph");
-    const seek = card.querySelector(".audio-track");
-    const time = card.querySelector(".audio-time");
-    const title = btn.dataset.title || "";
-    const sync = () => {
-      glyph.innerHTML = el.paused ? "&#9654;" : "&#10074;&#10074;";
-      btn.setAttribute("aria-label", `${el.paused ? "Play" : "Pause"} ${title}`);
-      btn.classList.toggle("is-playing", !el.paused);
-    };
-    const paint = () => {
-      const pct = el.duration > 0 ? (el.currentTime / el.duration) * 100 : 0;
-      seek.value = pct.toFixed(1);
-      seek.style.setProperty("--pct", `${pct.toFixed(2)}%`);
-    };
-    const showDuration = () => {
-      time.textContent = clockTime(el.duration);
-    };
-    el.addEventListener("loadedmetadata", () => {
-      showDuration();
-      paint();
-    });
-    el.addEventListener("durationchange", showDuration);
-    el.addEventListener("timeupdate", paint);
-    el.addEventListener("play", sync);
-    el.addEventListener("pause", sync);
-    el.addEventListener("ended", () => {
-      el.currentTime = 0;
-      paint();
-      sync();
-    });
-    el.addEventListener("error", () => {
-      btn.disabled = true;
-      btn.title = "audio unavailable";
-      btn.setAttribute("aria-label", `${title} — audio unavailable`);
-      seek.disabled = true;
-      time.textContent = "--:--";
-    });
-    btn.addEventListener("click", () => {
-      if (!el.paused) {
-        el.pause();
-        return;
-      }
-      tracks.forEach((other) => {
-        if (other !== el) other.pause();
-      });
-      el.play().catch((err) => console.error("audio play:", err));
-    });
-    seek.addEventListener("input", () => {
-      if (!(el.duration > 0)) return;
-      el.currentTime = (Number(seek.value) / 100) * el.duration;
-      paint();
-    });
-    showDuration();
-  });
 }
 
 // "← older" / "newer →" card. `target` is the { postId, title } the API sends as
@@ -149,10 +68,13 @@ export async function loadPost(id, navigation) {
     if (navigation && !isCurrentNavigation(navigation)) return;
     const p = data.post;
     document.title = `${p.title} · sanctum`;
+    const tracks = tracksForPost(p);
+    const coverId = p.media?.find((m) => m.type?.startsWith("image/"))?.id;
     const mediaHtml =
       p.media && p.media.length
         ? `<div class="post-media">${p.media
-            .map((m) => mediaBlock(m, p.title))
+            .filter((m) => !tracks.length || m.id !== coverId)
+            .map((m) => mediaBlock(m))
             .join("")}</div>`
         : "";
     const reactionsHtml = REACTIONS.map((r) => {
@@ -204,12 +126,12 @@ export async function loadPost(id, navigation) {
       <span aria-hidden="true">·</span>
       <span>${escHtml(formatDate(p.createdAt))}</span>
       <span aria-hidden="true">·</span>
-      <span>${escHtml(readingTime(p.content))}</span>
+      <span>${escHtml(tracks.length ? (p.artist || "sanctum") : readingTime(p.content))}</span>
       <span aria-hidden="true">·</span>
       <span>${escHtml(String(p.viewCount || 0))} ${p.viewCount === 1 ? "view" : "views"}</span>
       ${edited}
     </div>
-    <h1 class="post-full-title">${escHtml(p.title)}</h1>
+    ${tracks.length ? `<div class="track-detail-header"><div class="track-detail-art">${artworkHtml(tracks[0])}</div><div class="track-detail-info"><p class="eyebrow">INDEPENDENT SOUNDS</p><h1 class="post-full-title">${escHtml(p.title)}</h1><p>${escHtml(p.artist || "sanctum")}</p><button id="share-track" class="pill-btn share-track">Copy link ↗</button><span id="share-status" role="status"></span></div></div><div class="track-audio-list">${tracks.map(audioCard).join("")}</div>` : `<h1 class="post-full-title">${escHtml(p.title)}</h1>`}
     <div class="post-full-content">${renderMarkdown(p.content)}</div>
     ${mediaHtml}
     <div class="post-footer-row">
@@ -223,7 +145,12 @@ export async function loadPost(id, navigation) {
       if (btn && !btn.classList.contains("reacted"))
         reactPost(p.postId, btn.dataset.type, btn);
     });
-    wireAudioCards(el);
+    bindTrackControls(el, tracks);
+    el.querySelector("#share-track")?.addEventListener("click", async () => {
+      const status = el.querySelector("#share-status");
+      try { await navigator.clipboard.writeText(location.href); status.textContent = " Link copied"; }
+      catch { status.textContent = " Copy this page’s address to share it."; }
+    });
     if (navigation && pubState === "published") trackPageview(navigation, "post", p.postId);
   } catch (err) {
     if (navigation && !isCurrentNavigation(navigation)) return;
