@@ -23,7 +23,7 @@
 }
 .confirm-heading {
   margin-bottom: 8px;
-  font-family: "Newsreader", serif;
+  font-family: var(--font-display);
   font-weight: 600;
   font-size: 1.35rem;
   line-height: 1.25;
@@ -37,7 +37,7 @@
 }
 .confirm-quote {
   color: var(--ink);
-  font-family: "Newsreader", serif;
+  font-family: var(--font-display);
   font-style: italic;
   font-size: 1rem;
 }
@@ -111,7 +111,7 @@
 }
 .tip-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .tip-chip {
-  font-family: "Press Start 2P", monospace; font-size: 7px; line-height: 1;
+  font-family: var(--font-ui); font-size: 7px; line-height: 1;
   letter-spacing: 1px; text-transform: uppercase;
   padding: 6px 9px; border: 1px solid var(--tip-line); border-radius: 5px;
   background: var(--tip-field); color: var(--tip-muted);
@@ -122,7 +122,7 @@
   transition: color 0.18s ease;
 }
 .tip-close:hover { color: var(--tip-ink); }
-.tip-title { font-family: "Newsreader", serif; font-weight: 600; font-size: 1.4rem; line-height: 1.25; color: var(--tip-ink); margin-bottom: 8px; }
+.tip-title { font-family: var(--font-display); font-weight: 600; font-size: 1.4rem; line-height: 1.25; color: var(--tip-ink); margin-bottom: 8px; }
 .tip-body { font-size: 0.9rem; line-height: 1.6; color: var(--tip-muted); margin-bottom: 20px; text-wrap: pretty; }
 .tip-fine { font-size: 0.74rem; line-height: 1.5; color: var(--tip-faint); }
 .tip-reassure { margin: 12px 0 18px; }
@@ -131,7 +131,7 @@
 .tip-amounts button {
   padding: 15px 0; border: 1px solid var(--tip-line); border-radius: 12px;
   background: var(--tip-field); color: var(--tip-ink);
-  font-family: "Press Start 2P", monospace; font-size: 11px; letter-spacing: 0.5px;
+  font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.5px;
   cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 .tip-amounts button.is-selected { border-color: var(--tip-ink); background: var(--tip-ink); color: var(--tip-sheet-bg); }
@@ -156,7 +156,7 @@
 }
 .tip-sum-label { font-size: 0.85rem; color: var(--tip-muted); }
 .tip-sum-right { display: flex; align-items: center; gap: 10px; }
-.tip-amount { font-family: "Press Start 2P", monospace; font-size: 11px; color: var(--tip-ink); }
+.tip-amount { font-family: var(--font-ui); font-size: 11px; color: var(--tip-ink); }
 .tip-change {
   background: none; border: none; padding: 0; cursor: pointer;
   color: var(--tip-muted); font-family: inherit; font-size: 0.78rem;

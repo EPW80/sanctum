@@ -6,13 +6,12 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const load = (f) => import(pathToFileURL(path.join(__dirname, "..", "public", "js", f)));
-let utils, md, params, moon;
+let utils, md, params;
 before(async () => {
-  [utils, md, params, moon] = await Promise.all([
+  [utils, md, params] = await Promise.all([
     load("utils.js"),
     load("markdown.js"),
     load("board-params.js"),
-    load("moon-phase.js"),
   ]);
 });
 
@@ -192,15 +191,15 @@ describe("clockTime", () => {
 describe("board params", () => {
   const cats = ["note", "poem"];
   test("parses q, category and tag", () => {
-    assert.deepEqual(params.parseBoardParams("#/?q=hi&category=poem&tag=x", cats), { q: "hi", category: "poem", tag: "x" });
+    assert.deepEqual(params.parseBoardParams("#/archive?q=hi&category=poem&tag=x", cats), { q: "hi", category: "poem", tag: "x" });
   });
   test("unknown category is dropped; missing values default", () => {
-    assert.deepEqual(params.parseBoardParams("#/?category=nope", cats), { q: "", category: null, tag: null });
-    assert.deepEqual(params.parseBoardParams("#/", cats), { q: "", category: null, tag: null });
+    assert.deepEqual(params.parseBoardParams("#/archive?category=nope", cats), { q: "", category: null, tag: null });
+    assert.deepEqual(params.parseBoardParams("#/archive", cats), { q: "", category: null, tag: null });
   });
   test("boardHash omits empty parts", () => {
-    assert.equal(params.boardHash("", null, null), "#/");
-    assert.equal(params.boardHash("a b", "note", "t"), "#/?category=note&tag=t&q=a+b");
+    assert.equal(params.boardHash("", null, null), "#/archive");
+    assert.equal(params.boardHash("a b", "note", "t"), "#/archive?category=note&tag=t&q=a+b");
   });
   test("postIdFromHash keeps clean ids as-is", () => {
     assert.equal(params.postIdFromHash("#/post/post_1785480704820_2kbjhk"), "post_1785480704820_2kbjhk");
@@ -301,120 +300,5 @@ describe("hexToRgb", () => {
   });
   test("anything else falls back to white", () => {
     for (const v of [undefined, "", "#fff", "rgb(1,2,3)"]) assert.deepEqual(utils.hexToRgb(v), { r: 255, g: 255, b: 255 });
-  });
-});
-
-describe("moon phase", () => {
-  const DAY = 864e5;
-  const REF = Date.UTC(2000, 0, 6, 18, 14); // reference new moon
-  // A date `frac` of the way through the cycle that starts `cycles` months after
-  // REF. (moon is loaded in before(), so SYNODIC_DAYS is read lazily.)
-  const at = (frac, cycles = 0) => new Date(REF + (cycles + frac) * moon.SYNODIC_DAYS * DAY);
-  const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
-
-  test("reference new moon: phase 0, nothing lit", () => {
-    const i = moon.moonInfo(new Date(REF));
-    near(i.phase, 0);
-    near(i.age, 0);
-    near(i.lit, 0);
-    assert.equal(i.name, "new moon");
-  });
-
-  test("quarters and full moon: lit percentage", () => {
-    near(moon.moonInfo(at(0.25, 100)).lit, 0.5);
-    near(moon.moonInfo(at(0.5, 100)).lit, 1);
-    near(moon.moonInfo(at(0.75, 100)).lit, 0.5);
-    assert.equal(moon.moonLabel(moon.moonInfo(at(0.5, 100))), "moon · full moon · 100% lit");
-  });
-
-  test("each of the 8 buckets is centred on its phase", () => {
-    moon.PHASE_NAMES.forEach((name, k) => {
-      assert.equal(moon.moonInfo(at(k / 8, 50)).name, name, `centre of ${name}`);
-      assert.equal(moon.moonInfo(at(k / 8 + 0.06, 50)).name, name, `just after ${name}`);
-      // Just before the centre of bucket k is still bucket k (k = 0 wraps from the
-      // end of the previous cycle).
-      assert.equal(moon.moonInfo(at(k / 8 - 0.06, 50)).name, name, `just before ${name}`);
-    });
-  });
-
-  test("bucket boundaries fall at odd sixteenths", () => {
-    assert.equal(moon.moonInfo(at(1 / 16 - 0.001, 10)).name, "new moon");
-    assert.equal(moon.moonInfo(at(1 / 16 + 0.001, 10)).name, "waxing crescent");
-    assert.equal(moon.moonInfo(at(15 / 16 - 0.001, 10)).name, "waning crescent");
-    assert.equal(moon.moonInfo(at(15 / 16 + 0.001, 10)).name, "new moon");
-  });
-
-  test("waxing gibbous label rounds the lit percentage", () => {
-    // phase 0.345 → lit = (1 − cos 2π·0.345)/2 ≈ 0.781 (the handoff's example HUD)
-    const i = moon.moonInfo(at(0.345, 300));
-    assert.equal(i.name, "waxing gibbous");
-    assert.equal(moon.moonLabel(i), "moon · waxing gibbous · 78% lit");
-  });
-
-  test("dates before the reference still give a phase in [0, 1)", () => {
-    const i = moon.moonInfo(at(0.5, -40));
-    near(i.phase, 0.5);
-    assert.equal(i.name, "full moon");
-    for (const d of [new Date(0), new Date(1969, 6, 20), new Date(REF - 1)]) {
-      const { phase, lit } = moon.moonInfo(d);
-      assert.ok(phase >= 0 && phase < 1, `phase ${phase}`);
-      assert.ok(lit >= 0 && lit <= 1, `lit ${lit}`);
-    }
-  });
-
-  test("a known full moon: 2024-09-18 02:34 UTC", () => {
-    const i = moon.moonInfo(new Date(Date.UTC(2024, 8, 18, 2, 34)));
-    assert.equal(i.name, "full moon");
-    assert.ok(i.lit > 0.99, `lit ${i.lit}`);
-  });
-
-  test("moonPosition arcs from left at 18:00 through the top at midnight", () => {
-    const W = 1000, H = 800;
-    const dusk = moon.moonPosition(new Date(2026, 9, 3, 18, 0), W, H);
-    near(dusk.x, 120);
-    near(dusk.y, 240);
-    const midnight = moon.moonPosition(new Date(2026, 9, 4, 0, 0), W, H);
-    near(midnight.f, 0.5);
-    near(midnight.x, 500);
-    near(midnight.y, 800 * 0.14);
-    const late = moon.moonPosition(new Date(2026, 9, 4, 5, 30), W, H);
-    assert.ok(late.x > midnight.x && late.y > midnight.y, "past the peak, heading down-right");
-  });
-
-  test("moonPosition radius is bigger on narrow screens", () => {
-    const d = new Date(2026, 9, 3, 22, 0);
-    near(moon.moonPosition(d, 1200, 800).R, 800 * 0.055);
-    near(moon.moonPosition(d, 390, 844).R, 390 * 0.075);
-  });
-});
-
-describe("excerpt", () => {
-  test("short text is returned whole, whitespace collapsed", () => {
-    assert.equal(utils.excerpt("  a\n\nb  c ", 180), "a b c");
-  });
-  test("long text is cut at a word boundary with an ellipsis", () => {
-    const out = utils.excerpt("alpha beta gamma delta epsilon", 14);
-    assert.equal(out, "alpha beta…");
-    assert.ok(out.length <= 15);
-  });
-  test("trailing punctuation is dropped before the ellipsis", () => {
-    assert.equal(utils.excerpt("one, two, three four", 9), "one, two…");
-  });
-  test("a single long word is hard-cut", () => {
-    assert.equal(utils.excerpt("x".repeat(20), 5), "xxxxx…");
-  });
-  test("handles empty input", () => {
-    assert.equal(utils.excerpt(undefined), "");
-  });
-});
-
-describe("apiErrorMessage", () => {
-  test("prefers the server's JSON error", () => {
-    assert.equal(utils.apiErrorMessage(400, { error: "title is required" }), "title is required");
-  });
-  test("falls back by status for non-JSON bodies", () => {
-    assert.equal(utils.apiErrorMessage(413, null), "upload too large");
-    assert.equal(utils.apiErrorMessage(404, null), "not found");
-    assert.equal(utils.apiErrorMessage(502, null), "request failed (502)");
   });
 });

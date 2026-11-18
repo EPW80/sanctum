@@ -1,7 +1,7 @@
 // === Storage namespace migration (exxk_* → sanctum_*) ===
 // One-time and idempotent; runs before any key is read. Do not remove as part
-// of unrelated work — dropping it resets returning readers' theme, sun mode,
-// and reaction flags, and signs out live admin sessions.
+// of unrelated work — it preserves reaction flags and live admin sessions.
+// Historical appearance keys may migrate too, but no longer affect the interface.
 (function migrateStorageKeys() {
   for (const store of [localStorage, sessionStorage]) {
     try {

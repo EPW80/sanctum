@@ -1,11 +1,13 @@
 import { state } from "./state.js";
 import { api } from "./api.js";
+import { uploadPost } from "./upload.js";
 import { CATEGORIES } from "./config.js";
 import { postPublishState, toLocalDatetimeValue } from "./utils.js";
 import { showConfirm } from "./confirm.js";
 import { initAssistant, resetAssistant, assistantRunId } from "./compose-ai.js";
 import {
   MAX_MEDIA,
+  clearMediaPreviews,
   initComposeMedia,
   renderMediaTiles,
   setPreviewMode,
@@ -25,6 +27,7 @@ let dirty = false;
 // === Compose ===
 // A full view inside the admin panel: it replaces the post list while open.
 export function showCompose(post) {
+  clearMediaPreviews();
   state.editingId = post ? post.postId : null;
   resetAssistant(post?.aiRunId || null);
   // Legacy items have no fileId and carry inline base64 in `url`; re-send it as `data`.
@@ -41,7 +44,8 @@ export function showCompose(post) {
   const st = post ? postPublishState(post) : "published";
   wasPublished = !!post && st === "published";
   editingTitle = post ? post.title : "";
-  $("compose-title").textContent = post ? "edit post" : "new post";
+  $("compose-title").textContent = post ? "edit upload" : "new upload";
+  $("compose-artist").value = post?.artist || "sanctum";
   $("compose-post-title").value = post ? post.title : "";
   $("compose-category").value = post ? post.category : "note";
   $("compose-tags").value = post && post.tags ? post.tags.join(", ") : "";
@@ -63,6 +67,8 @@ export function showCompose(post) {
 }
 
 export function hideCompose() {
+  if (saving) return;
+  clearMediaPreviews();
   dirty = false;
   resetAssistant();
   state.editingId = null;
@@ -77,6 +83,7 @@ export const isComposeDirty = () =>
 // Runs `proceed` straight away, or after the author confirms throwing away
 // unsaved edits. Every in-app way out of compose goes through here.
 export function leaveCompose(proceed) {
+  if (saving) { showError("Cancel the current upload before leaving the editor."); return; }
   const open = !$("compose-section").classList.contains("hidden");
   if (!open || !dirty) return proceed();
   showConfirm(
@@ -86,6 +93,7 @@ export function leaveCompose(proceed) {
       confirmLabel: "discard",
     },
     () => {
+      activeUpload?.abort();
       dirty = false;
       proceed();
     },
@@ -128,6 +136,7 @@ function clearError() {
 let onChange = async () => {};
 let onListError = () => {};
 let saving = false;
+let activeUpload = null;
 
 async function savePost() {
   if (saving) return;
@@ -137,7 +146,7 @@ async function savePost() {
   clearError();
 
   if (!title) return showError("title is required");
-  if (!content) return showError("content is required");
+  if (!content && !state.pendingMedia.some((m) => m.type.startsWith("audio/"))) return showError("content is required");
 
   let status = "published",
     publishAt = null;
@@ -161,6 +170,7 @@ async function savePost() {
   const body = {
     title,
     category,
+    artist: $("compose-artist").value.trim() || "sanctum",
     content,
     status,
     publishAt,
@@ -170,21 +180,38 @@ async function savePost() {
   };
 
   const btn = $("btn-save");
-  saving = btn.disabled = true;
+  saving = true;
+  const controls = [...$("compose-section").querySelectorAll("input, textarea, select, button")].filter((el) => el.id !== "upload-cancel");
+  const disabled = controls.map((el) => el.disabled);
+  controls.forEach((el) => { el.disabled = true; });
+  let saved = false;
   try {
-    if (state.editingId) {
-      await api("PUT", `/posts/${state.editingId}`, body);
+    const path = state.editingId ? `/posts/${state.editingId}` : "/posts";
+    const method = state.editingId ? "PUT" : "POST";
+    if (body.media.some((m) => m.file)) {
+      $("upload-status").classList.remove("hidden");
+      $("upload-progress").value = 0;
+      $("upload-label").textContent = "Uploading…";
+      activeUpload = uploadPost(method, path, body, (percent) => {
+        $("upload-progress").value = percent;
+        $("upload-label").textContent = percent === 100 ? "Saving track…" : `Uploading ${percent}%`;
+      });
+      await activeUpload.promise;
     } else {
-      await api("POST", "/posts", body);
+      await api(method, path, body);
     }
     dirty = false;
-    hideCompose();
-    await onChange();
+    saved = true;
   } catch (err) {
     showError(err.message);
   } finally {
-    saving = btn.disabled = false;
+    saving = false;
+    activeUpload = null;
+    controls.forEach((el, i) => { el.disabled = disabled[i]; });
+    btn.disabled = false;
+    $("upload-status").classList.add("hidden");
   }
+  if (saved) { hideCompose(); await onChange(); }
 }
 
 export function confirmDeletePost(postId, title) {
@@ -237,7 +264,7 @@ export function initCompose(onSaved, onError) {
   // skipped: its change bubbles up after compose-media may have reported a
   // too-big/too-many error, and compose-media clears the slot itself first.
   const clearOnEdit = (e) => {
-    if (e.target.id === "media-file-input") return;
+    if (["media-file-input", "audio-file-input", "artwork-file-input"].includes(e.target.id)) return;
     dirty = true;
     clearError();
   };
@@ -246,6 +273,7 @@ export function initCompose(onSaved, onError) {
   section.addEventListener("change", clearOnEdit);
   $("btn-new-post").addEventListener("click", () => showCompose());
   $("btn-save").addEventListener("click", savePost);
+  $("upload-cancel").addEventListener("click", () => activeUpload?.abort());
   $("compose-status").addEventListener("change", syncStatus);
   $("btn-cancel-compose").addEventListener("click", () => leaveCompose(hideCompose));
   // Cmd/Ctrl+S saves from anywhere in the compose view.

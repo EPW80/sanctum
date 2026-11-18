@@ -146,7 +146,7 @@ header h1 a { color: inherit; text-decoration: none; }
 
 .month-heading {
   padding: 32px 0 6px;
-  font-family: "Newsreader", serif;
+  font-family: var(--font-display);
   font-weight: 400;
   font-style: italic;
   font-size: 0.95rem;

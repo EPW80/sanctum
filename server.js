@@ -9,6 +9,9 @@ const fs = require("fs");
 
 const analytics = require("./lib/analytics");
 const ai = require("./lib/ai");
+const { multipartPosts } = require("./lib/uploads");
+const { streamMedia } = require("./lib/media-stream");
+const { Readable } = require("node:stream");
 
 const app = express();
 // Trust one production proxy hop to prevent spoofed client IPs.
@@ -76,8 +79,8 @@ function serveIndex(req, res) {
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self'",
-      "img-src 'self' data:",
-      "media-src 'self' data:",
+      "img-src 'self' data: blob:",
+      "media-src 'self' data: blob:",
       "connect-src 'self'",
     ].join("; "),
   );
@@ -107,68 +110,36 @@ app.get("/api/media/:id", async (req, res) => {
     const _id = new mongoose.Types.ObjectId(req.params.id);
     const files = await bucket.find({ _id }).limit(1).toArray();
     if (!files.length) return res.status(404).json({ error: "not found" });
-    const total = files[0].length;
-    // Files stored before the type allowlist (or backfilled by migrate:media) may
-    // carry a scriptable type such as SVG; serve those as an opaque download.
-    const safe = SAFE_MEDIA_TYPE.test(files[0].contentType || "");
-    res.set(
-      "Content-Type",
-      safe ? files[0].contentType : "application/octet-stream",
-    );
-    res.set("Content-Disposition", safe ? "inline" : "attachment");
-    res.set("Accept-Ranges", "bytes");
-    res.set("Cache-Control", "public, max-age=31536000, immutable");
-    // Sandbox direct media loads so they cannot execute on this origin.
-    res.set(
-      "Content-Security-Policy",
-      "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
-    );
-
-    const range = req.headers.range;
-    if (range) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (!m) {
-        res.set("Content-Range", `bytes */${total}`);
-        return res.status(416).end();
-      }
-      let start, end;
-      if (m[1] === "") {
-        const n = m[2] === "" ? 0 : parseInt(m[2], 10);
-        if (!(n > 0)) {
-          res.set("Content-Range", `bytes */${total}`);
-          return res.status(416).end();
-        }
-        start = Math.max(0, total - n);
-        end = total - 1;
-      } else {
-        start = parseInt(m[1], 10);
-        end = m[2] === "" ? total - 1 : parseInt(m[2], 10);
-      }
-      if (isNaN(start) || isNaN(end)) {
-        res.set("Content-Range", `bytes */${total}`);
-        return res.status(416).end();
-      }
-      if (end >= total) end = total - 1;
-      if (start > end || start < 0) {
-        res.set("Content-Range", `bytes */${total}`);
-        return res.status(416).end();
-      }
-      res.status(206);
-      res.set("Content-Range", `bytes ${start}-${end}/${total}`);
-      res.set("Content-Length", String(end - start + 1));
-      bucket
-        .openDownloadStream(_id, { start, end: end + 1 })
-        .on("error", () => res.destroy())
-        .pipe(res);
-    } else {
-      res.set("Content-Length", String(total));
-      bucket
-        .openDownloadStream(_id)
-        .on("error", () => res.destroy())
-        .pipe(res);
-    }
+    streamMedia(req, res, {
+      mime: files[0].contentType, total: files[0].length,
+      safe: SAFE_MEDIA_TYPE.test(files[0].contentType || ""),
+      open: (start, end) => bucket.openDownloadStream(_id, { start, end }),
+    });
   } catch (err) {
     console.error("Media serve error:", err.message);
+    if (!res.headersSent) res.status(500).json({ error: "server error" });
+  }
+});
+
+// Legacy list items have no fileId. Give them a stream URL without embedding
+// base64 in list responses or counting a playback request as a post view.
+app.get("/api/posts/:id/media/:mediaId", validatePostId, async (req, res) => {
+  try {
+    const owner = tokenValid(req);
+    const post = await Post.findOne({ postId: req.params.id, ...(owner ? {} : publicFilter()) }).select("media").lean();
+    const media = post?.media?.find((m) => m.id === req.params.mediaId);
+    if (!media) return res.status(404).json({ error: "not found" });
+    if (media.fileId) return res.redirect(307, `/api/media/${media.fileId}`);
+    const match = /^data:([^;,]+);base64,(.+)$/s.exec(media.data || "");
+    if (!match || match[2].length > 16_777_216) return res.status(404).json({ error: "media unavailable" });
+    const bytes = Buffer.from(match[2], "base64");
+    streamMedia(req, res, {
+      mime: match[1], total: bytes.length, safe: SAFE_MEDIA_TYPE.test(match[1]),
+      cache: owner ? "private, no-store" : "public, no-cache",
+      open: (start, end) => Readable.from([bytes.subarray(start, end)]),
+    });
+  } catch (err) {
+    console.error("Legacy media serve error:", err.message);
     if (!res.headersSent) res.status(500).json({ error: "server error" });
   }
 });
@@ -291,6 +262,10 @@ function validateMedia(mediaArray) {
         valid: false,
         error: `media[${i}]: unsupported media type`,
       };
+    if (m.duration !== undefined && (!Number.isFinite(m.duration) || m.duration < 0))
+      return { valid: false, error: "invalid audio duration" };
+    if (m.peaks !== undefined && (!Array.isArray(m.peaks) || m.peaks.length > 128 || m.peaks.some((n) => !Number.isFinite(n) || n < 0 || n > 1)))
+      return { valid: false, error: "invalid waveform peaks" };
     const hasData = typeof m.data === "string";
     const hasFileId =
       typeof m.fileId === "string" && /^[a-f0-9]{24}$/i.test(m.fileId);
@@ -336,9 +311,10 @@ function normalizeReactions(raw, skullCount) {
   return out;
 }
 
-function mediaUrl(m) {
+function mediaUrl(m, postId) {
   if (m.fileId) return `/api/media/${m.fileId}`;
   if (typeof m.data === "string") return m.data;
+  if (postId) return `/api/posts/${encodeURIComponent(postId)}/media/${encodeURIComponent(m.id)}`;
   return null;
 }
 
@@ -350,9 +326,12 @@ function serializePostForList(post) {
     reactions: normalizeReactions(reactions, skullCount),
     viewCount: rest.viewCount || 0,
     mediaCount: arr.length,
+    artist: rest.artist || "sanctum",
+    audio: arr.filter((m) => m.type?.startsWith("audio/")).map((m) => ({ id: m.id, type: m.type, url: mediaUrl(m, post.postId), duration: m.duration, peaks: m.peaks })),
+    artwork: arr.find((m) => m.type?.startsWith("image/")) ? mediaUrl(arr.find((m) => m.type?.startsWith("image/")), post.postId) : null,
     mediaThumbnail:
       arr.length > 0
-        ? { id: arr[0].id, type: arr[0].type, url: mediaUrl(arr[0]) }
+        ? { id: arr[0].id, type: arr[0].type, url: mediaUrl(arr[0], post.postId) }
         : null,
   };
 }
@@ -368,27 +347,76 @@ function serializePostForDetail(post) {
       type: m.type,
       fileId: m.fileId,
       url: mediaUrl(m),
+      duration: m.duration,
+      peaks: m.peaks,
     })),
     reactions: normalizeReactions(reactions, skullCount),
     viewCount: rest.viewCount || 0,
   };
 }
 
-// Neighbours always use public posts, even for authenticated previews.
+// Neighbours always use public posts, even for authenticated previews. Ordering
+// includes an _id tiebreaker so posts sharing a createdAt never get skipped.
 async function findNeighbours(post) {
   const projection = "postId title";
+  const base = publicFilter();
+  const createdAt = post.createdAt;
+  const _id = post._id;
   const [older, newer] = await Promise.all([
-    Post.findOne({ ...publicFilter(), createdAt: { $lt: post.createdAt } })
-      .sort({ createdAt: -1 })
+    Post.findOne({
+      ...base,
+      $and: [
+        {
+          $or: [
+            { createdAt: { $lt: createdAt } },
+            { createdAt, _id: { $lt: _id } },
+          ],
+        },
+      ],
+    })
+      .sort({ createdAt: -1, _id: -1 })
       .select(projection)
       .lean(),
-    Post.findOne({ ...publicFilter(), createdAt: { $gt: post.createdAt } })
-      .sort({ createdAt: 1 })
+    Post.findOne({
+      ...base,
+      $and: [
+        {
+          $or: [
+            { createdAt: { $gt: createdAt } },
+            { createdAt, _id: { $gt: _id } },
+          ],
+        },
+      ],
+    })
+      .sort({ createdAt: 1, _id: 1 })
       .select(projection)
       .lean(),
   ]);
   const brief = (p) => (p ? { postId: p.postId, title: p.title } : null);
   return { prev: brief(older), next: brief(newer) };
+}
+
+// Date+id pagination cursors. The token is "<iso>::<hex-id>"; a plain ISO string
+// still decodes (backward compatible with any in-flight cursor) and pages
+// strictly before that instant. The _id tiebreaker keeps posts that share a
+// createdAt from being dropped between pages.
+function encodeListCursor(date, id) {
+  return `${date.toISOString()}::${String(id)}`;
+}
+
+function decodeListCursor(token) {
+  if (typeof token !== "string") return null;
+  const sep = token.indexOf("::");
+  if (sep < 0) {
+    const d = new Date(token);
+    if (isNaN(d.getTime())) return null;
+    return { createdAt: d, _id: null };
+  }
+  const idHex = token.slice(sep + 2);
+  if (!/^[a-f0-9]{24}$/i.test(idHex)) return null;
+  const d = new Date(token.slice(0, sep));
+  if (isNaN(d.getTime())) return null;
+  return { createdAt: d, _id: new mongoose.Types.ObjectId(idHex) };
 }
 
 function xmlEsc(s) {
@@ -491,6 +519,7 @@ async function persistMedia(mediaArray) {
         type: stored.type,
         fileId: stored.fileId,
         size: stored.size,
+        duration: m.duration, peaks: m.peaks,
       });
     } else {
       out.push({
@@ -498,6 +527,7 @@ async function persistMedia(mediaArray) {
         type: m.type,
         fileId: new mongoose.Types.ObjectId(m.fileId),
         size: m.size,
+        duration: m.duration, peaks: m.peaks,
       });
     }
   }
@@ -539,13 +569,16 @@ const postSchema = new mongoose.Schema({
   postId: { type: String, required: true, unique: true, index: true },
   title: { type: String, required: true, maxlength: 200 },
   category: { type: String, enum: CATEGORIES, default: "note" },
-  content: { type: String, required: true, maxlength: CONTENT_MAX },
+  content: { type: String, default: "", maxlength: CONTENT_MAX },
+  artist: { type: String, maxlength: 200, default: "sanctum" },
   media: [
     {
       id: { type: String },
       type: { type: String }, // mime, e.g. image/png, video/mp4
       fileId: { type: mongoose.Schema.Types.ObjectId },
       size: { type: Number },
+      duration: { type: Number },
+      peaks: [Number],
     },
   ],
   status: { type: String, enum: ["draft", "published"], default: "published" },
@@ -620,6 +653,7 @@ app.get("/api/analytics/summary", requireAuth, async (req, res) => {
 app.get("/api/posts", async (req, res) => {
   try {
     const query = {};
+    if (req.query.hasAudio === "true") query.media = { $elemMatch: { type: /^audio\//i } };
     if (req.query.category && CATEGORIES.includes(req.query.category)) {
       query.category = req.query.category;
     }
@@ -647,13 +681,24 @@ app.get("/api/posts", async (req, res) => {
         )
       : 0;
     if (!isSearch && req.query.before) {
-      const before = new Date(req.query.before);
-      if (!isNaN(before.getTime())) query.createdAt = { $lt: before };
+      const cursor = decodeListCursor(req.query.before);
+      if (cursor) {
+        query.$and = [
+          cursor._id
+            ? {
+                $or: [
+                  { createdAt: { $lt: cursor.createdAt } },
+                  { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
+                ],
+              }
+            : { createdAt: { $lt: cursor.createdAt } },
+        ];
+      }
     }
 
     // Exclude media bytes, including legacy inline data, from list queries.
     const projection =
-      "postId title category content media.id media.type media.fileId status publishAt tags skullCount reactions viewCount createdAt updatedAt";
+      "postId title artist category content media.id media.type media.fileId media.duration media.peaks status publishAt tags skullCount reactions viewCount createdAt updatedAt";
     let cursor = Post.find(query, projection);
     if (isSearch) {
       cursor = cursor
@@ -661,7 +706,7 @@ app.get("/api/posts", async (req, res) => {
         // Break score ties to keep offset pages stable.
         .sort({ score: { $meta: "textScore" }, createdAt: -1, _id: -1 });
     } else {
-      cursor = cursor.sort({ createdAt: -1 });
+      cursor = cursor.sort({ createdAt: -1, _id: -1 });
     }
     const docs = await cursor
       .skip(offset)
@@ -673,7 +718,7 @@ app.get("/api/posts", async (req, res) => {
     const last = posts[posts.length - 1];
     const nextCursor =
       hasMore && !isSearch && last
-        ? new Date(last.createdAt).toISOString()
+        ? encodeListCursor(new Date(last.createdAt), last._id)
         : null;
     const nextOffset = hasMore && isSearch ? offset + limit : null;
     res.json({
@@ -779,9 +824,9 @@ function validatePublish(body) {
   return out;
 }
 
-app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
+app.post("/api/posts", requireAuth, writeLimiter, multipartPosts(() => bucket), async (req, res) => {
   try {
-    const { title, category, content, media } = req.body;
+    const { title, category, content = "", media, artist = "sanctum" } = req.body;
     if (
       !title ||
       typeof title !== "string" ||
@@ -790,7 +835,8 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
     ) {
       return res.status(400).json({ error: "title required (max 200 chars)" });
     }
-    if (!content || typeof content !== "string") {
+    if (typeof artist !== "string" || artist.length > 200) return res.status(400).json({ error: "artist must be at most 200 characters" });
+    if (typeof content !== "string" || (!content && !(Array.isArray(media) && media.some((m) => typeof m?.type === "string" && m.type.startsWith("audio/"))))) {
       return res.status(400).json({ error: "content required" });
     }
     if (content.length > CONTENT_MAX) {
@@ -828,6 +874,7 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
     const post = await Post.create({
       postId,
       title: title.trim(),
+      artist: artist.trim() || "sanctum",
       category: category || "note",
       content,
       media: storedMedia,
@@ -838,11 +885,12 @@ app.post("/api/posts", requireAuth, writeLimiter, async (req, res) => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    req.mediaCommitted = true;
     res.status(201).json({ post: serializePostForDetail(post) });
   } catch (err) {
     console.error("Create post error:", err.message);
     res.status(500).json({ error: "server error" });
-  }
+  } finally { await req.cleanupUploads?.(); }
 });
 
 app.put(
@@ -850,10 +898,15 @@ app.put(
   requireAuth,
   validatePostId,
   writeLimiter,
+  multipartPosts(() => bucket),
   async (req, res) => {
     try {
-      const { title, category, content, media } = req.body;
+      const { title, category, content, media, artist } = req.body;
       const update = { updatedAt: new Date() };
+      if (artist !== undefined) {
+        if (typeof artist !== "string" || artist.length > 200) return res.status(400).json({ error: "artist must be at most 200 characters" });
+        update.artist = artist.trim() || "sanctum";
+      }
       if (title !== undefined) {
         if (typeof title !== "string" || title.length > 200 || !title.trim()) {
           return res
@@ -888,8 +941,12 @@ app.put(
         if (!tv.valid) return res.status(400).json({ error: tv.error });
         update.tags = tv.tags;
       }
-      const existing = await Post.findOne({ postId: req.params.id }).select("title category content tags status aiRunId updatedAt").lean();
+      const existing = await Post.findOne({ postId: req.params.id }).select("title category content media tags status aiRunId updatedAt").lean();
       if (!existing) return res.status(404).json({ error: "not found" });
+      const nextMedia = media === undefined ? existing.media : media;
+      if (!(update.content === undefined ? existing.content : update.content) && !(Array.isArray(nextMedia) && nextMedia.some((m) => typeof m?.type === "string" && m.type.startsWith("audio/")))) {
+        return res.status(400).json({ error: "content required for posts without audio" });
+      }
       // Stored provenance persists even when a caller omits or clears it.
       update.aiRunId = req.body.aiRunId || existing.aiRunId || null;
       try { await ai.checkPublication({ ...existing, ...update }, update.aiRunId, { Post, publicFilter }); }
@@ -925,12 +982,13 @@ app.put(
         { new: true },
       );
       if (!post) return res.status(409).json({ error: "Post changed while saving. Reload it before trying again." });
+      req.mediaCommitted = true;
       if (removedFileIds.length) await deleteMediaFiles(removedFileIds);
       res.json({ post: serializePostForDetail(post) });
     } catch (err) {
       console.error("Update post error:", err.message);
       res.status(500).json({ error: "server error" });
-    }
+    } finally { await req.cleanupUploads?.(); }
   },
 );
 
@@ -1116,6 +1174,9 @@ app.get("*", (req, res, next) => {
   serveIndex(req, res, next);
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Sanctum running on http://localhost:${PORT}`);
 });
+
+// Allow full-length track uploads on slower connections without disabling timeouts.
+server.requestTimeout = 10 * 60 * 1000;

@@ -59,8 +59,8 @@ export const tip = (function () {
     if (stage === "thanks") {
       document.getElementById("tip-thanks-line").textContent =
         amount == null
-          ? "That goes straight to the journal."
-          : `Your $${amount} goes to the journal directly — only the card processor takes its cut.`;
+          ? "That goes straight to sanctum."
+          : `Your $${amount} goes to sanctum directly — only the card processor takes its cut.`;
     }
     lastFocus = document.activeElement;
     overlay.classList.remove("hidden");
@@ -127,14 +127,24 @@ export const tip = (function () {
   }
 
   async function handleReturn(sessionId) {
+    let ok = false;
     try {
       const data = await api(
         "GET",
         "/tip/" + encodeURIComponent(sessionId),
       );
-      if (data.paid) open("thanks", data.amount);
+      if (data.paid) {
+        open("thanks", data.amount);
+        ok = true;
+      }
     } catch (err) {
       console.error("tip verify:", err);
+    }
+    if (!ok) {
+      open("choose");
+      errEl.textContent =
+        "We couldn’t confirm that payment. If you were charged, please get in touch.";
+      errEl.classList.remove("hidden");
     }
   }
 

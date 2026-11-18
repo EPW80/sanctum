@@ -12,8 +12,9 @@ function setBackgroundBlocked(blocked) {
   if (blocked) {
     previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    previousInert = ["board-view", "post-view", "admin-view", "drizzle-ui", "sun-hud", "moon-hud"]
+    previousInert = ["board-view", "post-view", "admin-view", "music-view", "main-content", "player-queue", "global-search"]
       .map((id) => document.getElementById(id)).filter(Boolean)
+      .concat([...document.querySelectorAll(".app-nav, .player-bar")])
       .map((element) => ({ element, inert: element.inert }));
     previousInert.forEach(({ element }) => { element.inert = true; });
   } else {

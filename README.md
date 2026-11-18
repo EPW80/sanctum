@@ -1,19 +1,20 @@
 # sanctum
 
-A public content board and personal posting platform. Anyone can read; only the owner can publish. The frontend uses vanilla JS (native ES modules and plain CSS, no build step), with a locally vendored three.js module loaded only for moon mode. It is served by a Node.js/Express + MongoDB backend.
+An audio-first personal publishing app inspired by SoundCloud. Anyone can listen and browse; only the owner can upload or publish. The frontend uses vanilla JS, native ES modules and plain CSS with no build step, served by Express and MongoDB.
 
 ## Features
 
-- Public board with category filters and individual post pages
-- Admin panel (`#/admin`) for creating, editing, and deleting posts
-- Media uploads (raster images, audio, video; no SVG) stored in MongoDB GridFS
-- Full-text search with paged results
-- Per-post reactions, view counts, tags, and scheduled publishing
-- Tip jar via Stripe Checkout
-- RSS feed at `/feed.xml`
-- Light/dark/moon themes, plus ambient drizzle, sun, and a phase-accurate 3D moon with a 2D fallback
+- Discover with the newest release and recent-upload artwork cards
+- Searchable, paginated Tracks collection and individual track pages
+- One persistent player with seeking, volume/mute, previous/next and a visible queue
+- Streamed audio uploads up to 100 MB per file; optional cover art, artist, description and waveform
+- Archive preserves every existing text, image, audio and video post, category filters and shared links
+- Owner administration (`#/admin`), drafts, scheduling, editing and deletion
+- GridFS media storage and byte-range streaming; images/video retain the 12 MB limit
+- Existing reactions, view analytics, tags, RSS, optional Stripe tips and optional AI authoring
+- Fixed light appearance with dark navigation and orange accents; no theme or ambient controls
 
-Categories: thought, reflection, poem, story, lyric, sketch, sound, note.
+The music views select posts containing audio, regardless of their original category. Categories remain thought, reflection, poem, story, lyric, sketch, sound and note. New audio uploads default to sound. Existing content needs no database migration.
 
 ## Requirements
 
@@ -67,13 +68,14 @@ docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-no
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/api/posts` | no | List posts (media data stripped). Supports `limit`, `category`, and `q` search; the feed pages by `createdAt` cursor, search pages by `offset` (capped at 1000) and returns `nextOffset` |
+| GET | `/api/posts` | no | List posts (media data stripped). Supports `limit`, `category`, `tag`, `hasAudio=true`, and `q` search; the feed pages by a tie-safe `createdAt` + `_id` cursor, search pages by `offset` (capped at 1000) and returns `nextOffset` |
 | GET | `/api/counts` | no | Per-category totals of public posts |
 | GET | `/api/posts/:id` | no | Get a single post |
 | POST | `/api/posts` | yes | Create a post |
 | PUT | `/api/posts/:id` | yes | Update a post |
 | DELETE | `/api/posts/:id` | yes | Delete a post |
 | GET | `/api/media/:id` | no | Stream media from GridFS |
+| GET | `/api/posts/:id/media/:mediaId` | public posts | Seekable legacy inline attachment; no view increment |
 | GET | `/api/auth/check` | yes | Verify the admin token |
 | POST | `/api/tip` | no | Create a Stripe tip checkout session |
 | GET | `/api/tip/:sessionId` | no | Look up a tip session |
@@ -88,17 +90,30 @@ Media responses are sent with a sandbox CSP and `Content-Disposition: inline`; f
 
 ```text
 public/index.html   markup for the views and dialogs
-public/css/         base (tokens, themes), board, post, admin, dialogs, ambient
+public/css/         base (fixed tokens), music, board, post, admin, stats, dialogs
 public/js/          ES modules, entry point main.js
 public/fonts/       self-hosted font files and licenses
-public/vendor/      pinned three.js browser module and license
 server.js           Express API and static file server
 scripts/            maintenance scripts (media migration)
 test/               tests, including frontend unit tests
 docs/               notes and the frontend smoke checklist
 ```
 
-See [CLAUDE.md](CLAUDE.md) for architecture details and conventions, and [docs/frontend-smoke-checklist.md](docs/frontend-smoke-checklist.md) for manual checks after structural frontend changes.
+See [DESIGN.md](DESIGN.md) for the reference and visual system. See [CLAUDE.md](CLAUDE.md) for architecture details and conventions, and [docs/frontend-smoke-checklist.md](docs/frontend-smoke-checklist.md) for manual checks after structural frontend changes.
+
+## Tracks and uploads
+
+Routes are `#/` (Discover), `#/tracks?q=...`, `#/archive`, `#/post/:id` and `#/admin`. Upload opens `#/admin/upload`, authenticating before showing the editor. Old `#/?category=...`, search and tag links still open the Archive.
+
+Post records retain their existing identifiers and media array. `artist` is optional and defaults to sanctum. Audio entries may carry `duration` in seconds and up to 128 normalized waveform `peaks`. These are display metadata, not authoritative playback timing. Waveforms are extracted in the browser for supported files up to 32 MB; larger files use the normal seek slider. Existing attachments without metadata stay playable. Inline attachments get a byte-range URL without embedding their data in list responses; the legacy read path does not increment views.
+
+`GET /api/posts?hasAudio=true` filters in MongoDB before pagination and returns an `audio` summary array and `artwork` URL. Existing list fields are retained and no binary media is embedded.
+
+`POST /api/posts` and `PUT /api/posts/:id` accept both the existing JSON format and authenticated multipart forms. A multipart form has one `post` JSON field containing the existing post fields and a media manifest. Each new file is referenced by `upload`, matching its multipart part name (`audio`, `artwork` or `media_<id>`). Example manifest entry: `{ "id": "media_recording", "type": "audio/mpeg", "upload": "audio" }`. Retain existing media through their `fileId`; omit an item to remove it on update. The editor manages these references automatically.
+
+Busboy streams directly into GridFS with a 100 × 1024²-byte audio ceiling and 12 × 1024²-byte image/video ceiling, up to ten attachments. The JSON/base64 upload path retains its original 12 MB/file ceiling but is further capped by the 50 MB JSON request-body limit, so legacy JSON clients carrying several large attachments may be rejected; use the multipart form for large or many files. Audio post descriptions may be empty; text-only creations require content. Multipart writes clean up new files on validation, storage or cancellation failures. Replaced files are deleted only after the post write succeeds. The server and browser allow ten minutes per upload; production proxy limits still need release verification.
+
+The player starts only after a user action. A play action captures the currently loaded collection as its queue. Navigation, search and rendering do not replace it. At the final track it stops; queue and playback position are not persisted across reloads. Views remain views, not play counts.
 
 ## Deployment
 
