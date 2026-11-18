@@ -30,8 +30,6 @@ header h1 a { color: inherit; text-decoration: none; }
   margin-bottom: 0;
 }
 #board-view header .container { align-items: center; }
-#board-view .header-actions { gap: 6px; }
-#board-view .tip-pill { margin-right: 6px; }
 .icon-btn {
   position: relative;
   width: var(--icon-size);

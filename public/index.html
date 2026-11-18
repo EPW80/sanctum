@@ -52,7 +52,15 @@
         <a class="wordmark" href="#/" aria-label="sanctum home"><span class="brand-wave" aria-hidden="true">▥</span> sanctum</a>
         <div class="nav-links"><a href="#/" data-nav="discover">Discover</a><a href="#/tracks" data-nav="tracks">Tracks</a><a href="#/archive" data-nav="archive">Archive</a></div>
         <form id="global-search" role="search"><input id="global-search-input" type="search" aria-label="Search tracks" placeholder="Search for your next favorite" autocomplete="off"/><button aria-label="Search" type="submit">⌕</button></form>
-        <a href="#/admin/upload" class="upload-link">↑ <span>Upload</span></a>
+        <div class="nav-actions">
+          <button id="btn-tip" class="tip-pill hidden" type="button" aria-haspopup="dialog" aria-label="Tip sanctum">
+            <span class="tip-coin" aria-hidden="true"
+              ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ></span>
+            <span class="tip-label">Tip</span>
+          </button>
+          <a href="#/admin/upload" class="upload-link">↑ <span>Upload</span></a>
+        </div>
       </div>
     </nav>
     <main id="main-content" tabindex="-1">
@@ -62,14 +70,6 @@
       <header>
         <div class="container">
           <h1><a href="#/archive" id="site-title">Archive</a></h1>
-          <div class="header-actions">
-            <button id="btn-tip" class="tip-pill hidden" aria-haspopup="dialog">
-              <span class="tip-coin" aria-hidden="true"
-                ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-              ></span>
-              tip
-            </button>
-          </div>
         </div>
       </header>
       <div class="container">

@@ -49,7 +49,7 @@ Run with the browser console open at 360px and 1280px. Console errors, failed lo
 
 - [ ] Successful collection/detail visits record pageviews, while searches, pagination, failures and admin browsing do not add views.
 - [ ] Stats ranges, empty/disabled/error states and logout clearing work. View totals are labeled views, never plays.
-- [ ] If enabled, the support button and Stripe return flow still work.
+- [ ] If enabled, the Tip button appears in the top navigation on Discover, Tracks, track detail and Archive (coin-only at mobile width), and the Stripe return flow still works.
 - [ ] Verify RSS and `/health`.
 - [ ] Before production release, upload a near-limit recording through the actual proxy and verify seeking and playback on a physical mobile browser.
 

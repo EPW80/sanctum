@@ -31,7 +31,7 @@ Use semantic CSS custom properties for component colors. The illustration-only v
 
 ## Components and layout
 
-- Sticky dark navigation: sanctum wordmark, Discover/Tracks/Archive, track search and Upload. On small screens, section links occupy a second row.
+- Sticky dark navigation: sanctum wordmark, Discover/Tracks/Archive, track search, Tip (only when Stripe is configured; coin-only on small screens) and Upload. On small screens, section links occupy a second row.
 - Discover: a two-column editorial hero, newest release, six recent-upload cards, upload invitation and footer. Mobile stacks and shortens the hero.
 - Track cards: square cover, visible circular play button, linked title, artist, first tag and duration. CSS artwork placeholders cover missing images without external requests.
 - Track detail: cover, artist, title, copy-link action, shared-player controls, optional real waveform, description, reactions and tags.
