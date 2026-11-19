@@ -9,7 +9,7 @@ An audio-first personal publishing app with a warm, monospace liner-notes interf
 - One persistent player with seeking, volume/mute, previous/next and an editable Next up queue
 - Streamed audio uploads up to 100 MB per file; optional cover art, artist, description and waveform
 - Archive preserves every text, image, audio and video post, with UTC year/month grouping, category/tag filters and shared links
-- Owner administration (`#/admin`), drafts, scheduling, editing and deletion
+- Owner administration (type `/admin`; there is no public link), drafts, scheduling, editing and deletion
 - GridFS media storage and byte-range streaming; images/video retain the 12 MB limit
 - Existing reactions, view analytics, tags, RSS, optional Stripe tips and optional AI authoring
 - Fixed paper/ink palette, rust accents, self-hosted IBM Plex Mono and square controls; see [design specification](DESIGN.md)
@@ -37,9 +37,9 @@ Then open http://localhost:3001. Development requests read the current HTML from
 | --- | --- |
 | `MONGODB_URI` | MongoDB connection string, e.g. `mongodb://localhost:27017/sanctum` |
 | `PORT` | HTTP port (default in local `.env`: `3001`) |
-| `AUTH_TOKEN` | Admin bearer token, compared in constant time |
+| `AUTH_TOKEN` | Admin master token (≥ 32 random characters; production refuses to start otherwise). Exchanged at login for a short-lived session token |
 | `CORS_ORIGIN` | Allowed CORS origin, e.g. `http://localhost:3001` |
-| `PUBLIC_URL` | Public base URL of the site |
+| `PUBLIC_URL` | Public base URL of the site. Required in production: RSS links, the HTTPS redirect, Stripe return links and the default CORS origin use it instead of the request `Host` |
 | `STRIPE_SECRET_KEY` | Stripe secret key for the tip jar. Use a `sk_test_` key locally |
 | `NODE_ENV` | `production` in deployment |
 
@@ -77,12 +77,13 @@ docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-no
 | GET | `/api/media/:id` | no | Stream media from GridFS |
 | GET | `/api/posts/:id/media/:mediaId` | public posts | Seekable legacy inline attachment; no view increment |
 | GET | `/api/auth/check` | yes | Verify the admin token |
+| POST | `/api/auth/session` | yes | Exchange the master token (or renew a live session) for `{ token, expiresAt }` |
 | POST | `/api/tip` | no | Create a Stripe tip checkout session |
 | GET | `/api/tip/:sessionId` | no | Look up a tip session |
 | GET | `/feed.xml` | no | RSS feed (also `/rss`, `/feed`) |
 | GET | `/health` | no | Health check |
 
-Authenticated requests send `Authorization: Bearer <AUTH_TOKEN>`. Requests whose bearer token fails validation are rate-limited per IP (10 per 15 minutes across `/api/`); valid tokens and anonymous reads are unaffected.
+Authenticated requests send `Authorization: Bearer <token>`, where the token is either the master `AUTH_TOKEN` (scripts) or a session token. The browser sends the master token once, to `POST /api/auth/session`, and stores only the returned session token (`sess.<issued>.<expires>.<hmac>`, HMAC-SHA256 keyed by `AUTH_TOKEN`). Sessions last 30 minutes, renew on activity, and expire 12 hours after login at the latest. Rotating `AUTH_TOKEN` revokes them all. Authenticated API responses are `Cache-Control: private, no-store` with `Vary: Authorization`. Media attached to drafts or scheduled posts returns 404 without auth. Public JSON bodies are limited to 256 KB; the 50 MB legacy base64 post body is parsed only after authentication. Requests whose bearer token fails validation are rate-limited per IP (10 per 15 minutes across `/api/`); valid tokens and anonymous reads are unaffected.
 
 Media responses are sent with a sandbox CSP and `Content-Disposition: inline`; files stored with an unsafe type are served as attachments.
 
@@ -103,7 +104,7 @@ See [DESIGN.md](DESIGN.md) for the reference and visual system. See [CLAUDE.md](
 
 ## Tracks and uploads
 
-Routes are `#/` (Discover), `#/tracks?q=...`, `#/archive`, `#/post/:id` and `#/admin`. Upload opens `#/admin/upload`, authenticating before showing the editor. Old `#/?category=...`, search and tag links still open the Archive.
+Routes are `#/` (Discover), `#/tracks?q=...`, `#/archive`, `#/post/:id` and `#/admin` (the server redirects `/admin` and `/admin/upload` there). Upload opens `#/admin/upload`, authenticating before showing the editor. Old `#/?category=...`, search and tag links still open the Archive.
 
 Post records retain their existing identifiers and media array. `artist` is optional and defaults to sanctum. Audio entries may carry `duration` in seconds and up to 128 normalized waveform `peaks`. These are display metadata, not authoritative playback timing. Waveforms are extracted in the browser for supported files up to 32 MB; larger files use the normal seek slider. Existing attachments without metadata stay playable. Inline attachments get a byte-range URL without embedding their data in list responses; the legacy read path does not increment views.
 
@@ -121,7 +122,7 @@ Configured for Railway (`railway.toml`, `nixpacks.toml`, `start.sh`).
 
 ## Visitor analytics
 
-After logging in at `#/admin`, select **stats** for daily pageviews, popular posts,
+After logging in at `/admin`, select **stats** for daily pageviews, popular posts,
 referral hostnames, and reaction totals. Choose the last 7, 30 (default), or 90 UTC
 calendar days, including today. The chart has an expandable daily totals table.
 
@@ -168,4 +169,4 @@ Sanctum includes an optional admin writing agent with archive retrieval, source 
 
 `GET /api/posts/summary` accepts the same content filters and returns `{ total, knownDurationSec, unknownDurationCount, years: [{ year, count }], categories: { [category]: count } }` across the entire matching public collection. Year/category facets ignore their own selected filter; totals include all selected filters. Drafts and future-scheduled posts are always excluded, even with an admin token. Invalid nonempty years return 400. Durations include all audio attachments; partial totals are labeled as known duration.
 
-Filters are represented in the hash URL. For example: `#/tracks?category=sketch&sort=oldest` and `#/archive?year=2025`. Old root-filter links remain supported. The public upload action appears after owner authentication; anonymous owners can still enter at `#/admin/upload`.
+Filters are represented in the hash URL. For example: `#/tracks?category=sketch&sort=oldest` and `#/archive?year=2025`. Old root-filter links remain supported. The public upload action appears after owner authentication; anonymous owners can still enter at `/admin/upload`.

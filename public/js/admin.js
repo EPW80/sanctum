@@ -1,6 +1,6 @@
 import { initStats, showStats, clearStats } from "./stats.js";
 import { api } from "./api.js";
-import { setToken, saveSession, clearSession } from "./auth.js";
+import { setToken, startSession, clearSession } from "./auth.js";
 import { escHtml, escAttr, formatDate, formatDateTime, postPublishState } from "./utils.js";
 import { initCompose, showCompose, hideCompose, leaveCompose, editPost, confirmDeletePost } from "./compose.js";
 
@@ -30,10 +30,9 @@ async function adminAuth(e) {
   const token = $("admin-token-input").value.trim();
   if (!token) return showLoginError(true);
   setToken(token);
+  $("admin-token-input").value = "";
   try {
-    await api("GET", "/auth/check");
-    saveSession();
-    $("admin-token-input").value = "";
+    if (!(await startSession())) throw new Error("unauthorized");
     showAdminPanel();
   } catch {
     clearSession();

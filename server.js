@@ -4,7 +4,6 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
-const crypto = require("crypto");
 
 const analytics = require("./lib/analytics");
 const { catalogFilter, catalogSummary } = require("./lib/catalog");
@@ -12,14 +11,33 @@ const { createShellReader } = require("./lib/frontend-shell");
 const ai = require("./lib/ai");
 const { multipartPosts } = require("./lib/uploads");
 const { streamMedia } = require("./lib/media-stream");
+const authSession = require("./lib/auth-session");
 const { Readable } = require("node:stream");
 
 const app = express();
+app.disable("x-powered-by");
+const PRODUCTION = process.env.NODE_ENV === "production";
 // Trust one production proxy hop to prevent spoofed client IPs.
-app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
+app.set("trust proxy", PRODUCTION ? 1 : false);
 const PORT = process.env.PORT || 3000;
 const rateMax = (n) => (process.env.NODE_ENV === "test" ? 100000 : n);
 const AUTH_TOKEN = process.env.AUTH_TOKEN;
+const AUTH_TOKEN_MIN = 32;
+// Canonical origin from PUBLIC_URL; request Host headers are never trusted for links.
+const PUBLIC_ORIGIN = (() => {
+  try { return process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL).origin : null; }
+  catch { return null; }
+})();
+
+if (PRODUCTION) {
+  if (!AUTH_TOKEN || AUTH_TOKEN.length < AUTH_TOKEN_MIN) {
+    console.error(`Refusing to start: AUTH_TOKEN must be at least ${AUTH_TOKEN_MIN} characters in production`);
+    process.exit(1);
+  }
+  if (!PUBLIC_ORIGIN) console.warn("PUBLIC_URL is not set: RSS links fall back to a fixed placeholder");
+} else if (AUTH_TOKEN && AUTH_TOKEN.length < AUTH_TOKEN_MIN) {
+  console.warn(`AUTH_TOKEN is shorter than ${AUTH_TOKEN_MIN} characters; use a longer random value in production`);
+}
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const TIP_ORIGIN_OK =
@@ -39,28 +57,52 @@ const readIndex = createShellReader(
 
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+    origin:
+      process.env.CORS_ORIGIN ||
+      (PRODUCTION && PUBLIC_ORIGIN) ||
+      "http://localhost:3000",
   }),
 );
 
-if (process.env.NODE_ENV === "production") {
+if (PRODUCTION) {
   app.use((req, res, next) => {
     if (req.path === "/health") return next();
     if (req.header("x-forwarded-proto") !== "https") {
-      return res.redirect(301, `https://${req.header("host")}${req.url}`);
+      const origin = PUBLIC_ORIGIN
+        ? PUBLIC_ORIGIN.replace(/^http:/, "https:")
+        : `https://${req.header("host")}`;
+      return res.redirect(301, `${origin}${req.url}`);
     }
     next();
   });
 }
 
-app.use("/api/analytics/pageview", express.json({ limit: "1kb" }));
-app.use(express.json({ limit: "50mb" }));
-
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("X-Frame-Options", "DENY");
   res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  res.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.set("Cross-Origin-Opener-Policy", "same-origin");
+  res.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   next();
+});
+
+// Authenticated API responses (drafts, AI runs, stats) must never be stored by
+// a shared cache and served to someone else.
+app.use("/api/", (req, res, next) => {
+  res.vary("Authorization");
+  if (req.headers.authorization) res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+// Public bodies stay small (256 KB still fits a 50k-character AI draft). The
+// 50 MB legacy base64 post path is parsed only after auth, per route.
+const JSON_SMALL = "256kb";
+const jsonLarge = express.json({ limit: "50mb" });
+app.use("/api/analytics/pageview", express.json({ limit: "1kb" }));
+app.use((req, res, next) => {
+  if (/^\/api\/posts(\/[^/]+)?$/.test(req.path) && (req.method === "POST" || req.method === "PUT")) return next();
+  return express.json({ limit: JSON_SMALL })(req, res, next);
 });
 
 function serveIndex(req, res) {
@@ -84,6 +126,10 @@ function serveIndex(req, res) {
       "img-src 'self' data: blob:",
       "media-src 'self' data: blob:",
       "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
     ].join("; "),
   );
   res.set("Content-Type", "text/html; charset=utf-8");
@@ -110,11 +156,17 @@ app.get("/api/media/:id", async (req, res) => {
   if (!bucket) return res.status(503).json({ error: "media unavailable" });
   try {
     const _id = new mongoose.Types.ObjectId(req.params.id);
+    // Draft and scheduled media stay private even if a file id is guessed.
+    const owner = tokenValid(req);
+    if (!owner && !(await Post.exists({ "media.fileId": _id, ...publicFilter() }))) {
+      return res.status(404).json({ error: "not found" });
+    }
     const files = await bucket.find({ _id }).limit(1).toArray();
     if (!files.length) return res.status(404).json({ error: "not found" });
     streamMedia(req, res, {
       mime: files[0].contentType, total: files[0].length,
       safe: SAFE_MEDIA_TYPE.test(files[0].contentType || ""),
+      ...(owner ? { cache: "private, no-store" } : {}),
       open: (start, end) => bucket.openDownloadStream(_id, { start, end }),
     });
   } catch (err) {
@@ -200,14 +252,10 @@ const tipLimiter = rateLimit({
 
 app.use(express.static(path.join(__dirname, "public")));
 
+// Accepts the master AUTH_TOKEN (scripts, legacy clients) or a live session
+// token minted by POST /api/auth/session.
 function tokenValid(req) {
-  if (!AUTH_TOKEN) return false;
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith("Bearer ")) return false;
-  const token = header.slice(7);
-  const expectedHash = crypto.createHash("sha256").update(AUTH_TOKEN).digest();
-  const tokenHash = crypto.createHash("sha256").update(token).digest();
-  return crypto.timingSafeEqual(tokenHash, expectedHash);
+  return authSession.credentialValid(AUTH_TOKEN, req);
 }
 
 function requireAuth(req, res, next) {
@@ -257,8 +305,10 @@ function validateMedia(mediaArray) {
     const m = mediaArray[i];
     if (!m || typeof m !== "object")
       return { valid: false, error: `media[${i}]: must be an object` };
-    if (typeof m.id !== "string" || !m.id)
+    if (typeof m.id !== "string" || !/^[\w-]{1,64}$/.test(m.id))
       return { valid: false, error: `media[${i}]: id required` };
+    if (m.size !== undefined && (!Number.isSafeInteger(m.size) || m.size < 0))
+      return { valid: false, error: `media[${i}]: invalid size` };
     if (typeof m.type !== "string" || !SAFE_MEDIA_TYPE.test(m.type))
       return {
         valid: false,
@@ -435,10 +485,12 @@ function xmlEsc(s) {
   );
 }
 
+// The feed is publicly cached, so production links never come from the Host
+// header (cache poisoning). Development falls back to the request host.
 function feedBaseUrl(req) {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, "");
-  const proto = req.header("x-forwarded-proto") || req.protocol || "http";
-  return `${proto}://${req.header("host")}`;
+  if (PRODUCTION) return "https://localhost";
+  return `${req.protocol || "http"}://${req.header("host")}`;
 }
 
 let dbReady = false;
@@ -597,6 +649,7 @@ postSchema.index({ createdAt: -1 });
 postSchema.index({ category: 1, createdAt: -1 });
 postSchema.index({ status: 1, publishAt: 1 });
 postSchema.index({ tags: 1 });
+postSchema.index({ "media.fileId": 1 });
 postSchema.index({ title: "text", content: "text" });
 const Post = mongoose.model("Post", postSchema);
 
@@ -760,7 +813,7 @@ app.get("/api/posts/:id", validatePostId, async (req, res) => {
     if (!isPubliclyVisible(post) && !tokenValid(req)) {
       return res.status(404).json({ error: "not found" });
     }
-    if (!req.headers.authorization && isPubliclyVisible(post)) {
+    if (isPubliclyVisible(post) && !tokenValid(req)) {
       post.viewCount = (post.viewCount || 0) + 1;
       await Post.updateOne(
         { postId: req.params.id },
@@ -825,7 +878,7 @@ function validatePublish(body) {
   return out;
 }
 
-app.post("/api/posts", requireAuth, writeLimiter, multipartPosts(() => bucket), async (req, res) => {
+app.post("/api/posts", requireAuth, writeLimiter, multipartPosts(() => bucket), jsonLarge, async (req, res) => {
   try {
     const { title, category, content = "", media, artist = "sanctum" } = req.body;
     if (
@@ -900,6 +953,7 @@ app.put(
   validatePostId,
   writeLimiter,
   multipartPosts(() => bucket),
+  jsonLarge,
   async (req, res) => {
     try {
       const { title, category, content, media, artist } = req.body;
@@ -1018,6 +1072,24 @@ app.delete(
 
 app.get("/api/auth/check", authLimiter, requireAuth, (req, res) => {
   res.json({ ok: true });
+});
+
+// Login exchanges the master token for a session token; a live session token
+// renews itself (sliding 30 min, capped at 12 h from the original login).
+const sessionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: rateMax(60),
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  message: { error: "too many auth attempts — try again later" },
+});
+app.post("/api/auth/session", sessionLimiter, requireAuth, (req, res) => {
+  const token = authSession.bearer(req);
+  const current = token.startsWith("sess.")
+    ? authSession.verifySession(AUTH_TOKEN, token)
+    : null;
+  res.json(authSession.issueSession(AUTH_TOKEN, Date.now(), current?.issued));
 });
 
 const STRIPE_API = "https://api.stripe.com/v1";
@@ -1167,12 +1239,31 @@ ${items}
   }
 });
 
+// The UI has no admin link; the owner types /admin. The router is hash-based.
+app.get(["/admin", "/admin/upload"], (req, res) => {
+  res.redirect(302, `/#${req.path}`);
+});
+
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/"))
     return res.status(404).json({ error: "not found" });
   if (path.extname(req.path))
     return res.status(404).type("text/plain").send("not found");
   serveIndex(req, res, next);
+});
+
+// Last resort: never return Express's HTML error page (it includes a stack
+// trace whenever NODE_ENV is not "production").
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error("Unhandled error:", err.message);
+  if (res.headersSent) return res.destroy();
+  const message =
+    err.type === "entity.too.large" ? "request body too large"
+    : err.type === "entity.parse.failed" ? "invalid JSON body"
+    : status === 500 ? "server error" : "bad request";
+  res.status(status).json({ error: message });
 });
 
 const server = app.listen(PORT, () => {

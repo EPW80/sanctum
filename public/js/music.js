@@ -51,7 +51,7 @@ function render() {
     <div class="track-grid ${discover ? "recent-list" : ""}">${posts.map((p,i) => row(p,i,discover)).join("")}</div>
     ${!posts.length ? `<div class="music-empty" role="status"><h2>${loading ? "loading tracks…" : failed ? "tracks unavailable" : currentQuery || filters.category ? "no tracks found" : "the first sound is still to come."}</h2><p>${failed ? "try loading this collection again below." : currentQuery || filters.category ? "try another search or category." : "new recordings will appear here."}</p></div>` : ""}
     ${more ? `<button class="pill-btn music-more" id="music-more" ${loading ? "disabled" : ""}>${loading ? "loading…" : "load more tracks"}</button>` : ""}<p id="music-error" class="error-msg ${failed ? "" : "hidden"}" role="alert">${failed ? '<span>could not load tracks.</span> <button class="ghost-btn" id="music-retry">try again</button>' : ""}</p></section>
-    <footer class="music-footer"><a href="#/">▥ sanctum</a><a href="#/archive">archive →</a><a href="#/admin">admin</a></footer>`;
+    <footer class="music-footer"><a href="#/">▥ sanctum</a><a href="#/archive">archive →</a></footer>`;
   bindTrackControls(root(), posts.flatMap(tracksForPost));
   document.getElementById("music-more")?.addEventListener("click", () => fetchTracks(true));
   document.getElementById("music-retry")?.addEventListener("click", () => fetchTracks(false));
