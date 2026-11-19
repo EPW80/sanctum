@@ -5,9 +5,10 @@ const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const path = require("path");
 const crypto = require("crypto");
-const fs = require("fs");
 
 const analytics = require("./lib/analytics");
+const { catalogFilter, catalogSummary } = require("./lib/catalog");
+const { createShellReader } = require("./lib/frontend-shell");
 const ai = require("./lib/ai");
 const { multipartPosts } = require("./lib/uploads");
 const { streamMedia } = require("./lib/media-stream");
@@ -31,9 +32,9 @@ if (STRIPE_SECRET_KEY && !TIP_ORIGIN_OK) {
   );
 }
 
-const INDEX_HTML = fs.readFileSync(
+const readIndex = createShellReader(
   path.join(__dirname, "public", "index.html"),
-  "utf-8",
+  { cache: process.env.NODE_ENV === "production" },
 );
 
 app.use(
@@ -71,7 +72,8 @@ function serveIndex(req, res) {
     analyticsEnabled: analytics.enabled,
     aiEnabled: ai.enabled,
   }).replace(/</g, "\\u003c");
-  const html = INDEX_HTML.replace("__SANCTUM_CONFIG__", () => config);
+  const html = readIndex().replace("__SANCTUM_CONFIG__", () => config);
+  res.set("Cache-Control", "no-cache");
   res.set(
     "Content-Security-Policy",
     [
@@ -652,23 +654,12 @@ app.get("/api/analytics/summary", requireAuth, async (req, res) => {
 
 app.get("/api/posts", async (req, res) => {
   try {
-    const query = {};
-    if (req.query.hasAudio === "true") query.media = { $elemMatch: { type: /^audio\//i } };
-    if (req.query.category && CATEGORIES.includes(req.query.category)) {
-      query.category = req.query.category;
-    }
-    if (typeof req.query.tag === "string" && req.query.tag.trim()) {
-      query.tags = normalizeTag(req.query.tag);
-    }
-    const q =
-      typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
-    const isSearch = q.length > 0;
-    if (isSearch) query.$text = { $search: q };
-
-    // Only authenticated ?status=all requests include drafts and scheduled posts.
-    if (!(req.query.status === "all" && tokenValid(req))) {
-      Object.assign(query, publicFilter());
-    }
+    const visibility = req.query.status === "all" && tokenValid(req) ? {} : publicFilter();
+    const query = catalogFilter(req.query, CATEGORIES, visibility, normalizeTag);
+    const isSearch = !!query.$text;
+    const ascending = req.query.sort === "oldest";
+    const direction = ascending ? 1 : -1;
+    const compare = ascending ? "$gt" : "$lt";
 
     const limit = Math.min(
       Math.max(parseInt(req.query.limit, 10) || LIST_PAGE_DEFAULT, 1),
@@ -687,11 +678,11 @@ app.get("/api/posts", async (req, res) => {
           cursor._id
             ? {
                 $or: [
-                  { createdAt: { $lt: cursor.createdAt } },
-                  { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
+                  { createdAt: { [compare]: cursor.createdAt } },
+                  { createdAt: cursor.createdAt, _id: { [compare]: cursor._id } },
                 ],
               }
-            : { createdAt: { $lt: cursor.createdAt } },
+            : { createdAt: { [compare]: cursor.createdAt } },
         ];
       }
     }
@@ -706,7 +697,7 @@ app.get("/api/posts", async (req, res) => {
         // Break score ties to keep offset pages stable.
         .sort({ score: { $meta: "textScore" }, createdAt: -1, _id: -1 });
     } else {
-      cursor = cursor.sort({ createdAt: -1, _id: -1 });
+      cursor = cursor.sort({ createdAt: direction, _id: direction });
     }
     const docs = await cursor
       .skip(offset)
@@ -729,7 +720,7 @@ app.get("/api/posts", async (req, res) => {
     });
   } catch (err) {
     console.error("List posts error:", err.message);
-    res.status(500).json({ error: "server error" });
+    res.status(err.status === 400 ? 400 : 500).json({ error: err.status === 400 ? err.message : "server error" });
   }
 });
 
@@ -749,6 +740,16 @@ app.get("/api/counts", async (req, res) => {
   } catch (err) {
     console.error("Counts error:", err.message);
     res.status(500).json({ error: "server error" });
+  }
+});
+
+// Summary is always public, including when requested by an authenticated owner.
+app.get("/api/posts/summary", async (req, res) => {
+  try {
+    res.json(await catalogSummary(Post, req.query, CATEGORIES, publicFilter(), normalizeTag));
+  } catch (err) {
+    console.error("Catalog summary error:", err.message);
+    res.status(err.status === 400 ? 400 : 500).json({ error: err.status === 400 ? err.message : "server error" });
   }
 });
 
