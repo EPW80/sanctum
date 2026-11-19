@@ -26,6 +26,7 @@ server.js           — Express API + static file server (serves public/ only)
 lib/analytics.js    — analytics aggregate models, referrer normalization, summary query
 lib/uploads.js      — streamed multipart post writes and failure cleanup
 lib/media-stream.js — shared GridFS/legacy inline byte-range responses
+lib/auth-session.js — master-token check and HMAC-signed short-lived admin session tokens
 package.json        — dependencies (express, mongoose, cors, dotenv, express-rate-limit, busboy)
 .env                — MONGODB_URI, PORT, AUTH_TOKEN, ANALYTICS_ENABLED (default on)
 
@@ -58,14 +59,15 @@ API endpoints:
 ├── DELETE /api/posts/:id         — delete post (auth required)
 ├── POST   /api/analytics/pageview — record a board/post pageview (public, 1 KB body, rate-limited)
 ├── GET    /api/analytics/summary — ?days=7|30|90 dashboard summary (auth required)
-└── GET    /api/auth/check        — verify token (auth required)
+├── GET    /api/auth/check        — verify token (auth required)
+└── POST   /api/auth/session      — exchange master token / renew session for a short-lived session token (auth required)
 ```
 
 **Analytics:** Anonymous daily aggregates only, in `analyticstraffics` and `analyticsreactions` (unique per day + dimensions, TTL 90 days, UTC days). Never store IPs, user agents, full referrer URLs, search terms, or visitor/session IDs. Analytics write failures must never fail a page view or reaction. Admin-token browsing and owner reactions are excluded. See README "Visitor analytics" for metric definitions.
 
 **Data model:** Each post has `postId, title, category, content, media[{id,type,fileId}], createdAt, updatedAt` (plus status/publishAt/tags). Max 10 media items; multipart audio is limited to 100 MB and other media to 12 MB. Legacy items may carry `data` inline. Descriptions may be empty for audio posts. Missing artist defaults to sanctum. No schema backfill is required. Post IDs are `post_<timestamp>_<random>`.
 
-**Auth flow:** Admin enters token at `#/admin` → stored in `sessionStorage` → sent as `Authorization: Bearer <token>` header on write requests → server validates with timing-safe comparison against `AUTH_TOKEN` env var.
+**Auth flow:** There is no admin link in the UI; the owner types `/admin` (server redirects to `#/admin`). The master token is sent once to `POST /api/auth/session` and exchanged for a session token (`lib/auth-session.js`: HMAC-SHA256 keyed by `AUTH_TOKEN`, 30-min sliding, 12-h cap). Only the session token is stored in `sessionStorage` and sent as `Authorization: Bearer <token>`. The server accepts either the master token (scripts) or a live session. Never persist the master token in the browser, never put a token in a URL, and never echo it in responses or logs.
 
 **Public/Admin split:** All content is publicly readable. Only create, update, and delete require auth. The admin panel at `#/admin` provides a compose/edit UI.
 
@@ -94,7 +96,7 @@ thought, reflection, poem, story, lyric, sketch, sound, note
 All browser storage keys are namespaced `sanctum_*`:
 
 - `localStorage.sanctum_react_<postId>_<type>` — per-post reaction flags
-- `sessionStorage.sanctum_admin_token` — admin session token
+- `sessionStorage.sanctum_admin_token` — short-lived admin session token (`sess.…`), never the master token
 
 IMPORTANT: `public/js/storage-migration.js` runs a one-time, idempotent `exxk_*` → `sanctum_*` migration. `main.js` must import it FIRST (modules that read storage at load also import it). Do not remove it as part of unrelated work.
 

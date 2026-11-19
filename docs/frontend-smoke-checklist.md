@@ -40,7 +40,9 @@ Run with the browser console open at 360px, 800px, 1180px and 1280px. Console er
 
 ## Upload and administration
 
+- [ ] No page shows an admin link to anonymous visitors. Typing `/admin` (or `/admin/upload`) opens login.
 - [ ] Upload opens login when anonymous and the editor after authentication. Wrong tokens fail clearly.
+- [ ] After login, `sessionStorage.sanctum_admin_token` holds a `sess.` token, never the master token. A tab left open from an older build upgrades its stored master token on load.
 - [ ] Save a track with title, artist, audio and empty description. It appears in Tracks with the chosen metadata.
 - [ ] Add a cover; supported audio up to 32 MB may produce a real waveform. Larger recordings remain playable with the seek slider.
 - [ ] Test audio at 100 MB and above it, and artwork at 12 MB and above it. Invalid types and excess attachments are rejected.

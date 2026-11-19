@@ -71,6 +71,8 @@ async function mockApi(page) {
       return answer(statsFixture(Number(url.searchParams.get("days") || 30)));
     }
     if (url.pathname === "/api/auth/check") return answer(auth ? { ok: true } : { error: "invalid token" }, auth ? 200 : 401);
+    // The mock session token reuses "test-token" so the auth checks above keep working.
+    if (url.pathname === "/api/auth/session" && method === "POST") return answer(auth ? { token: "test-token", expiresAt: Date.now() + 1_800_000 } : { error: "unauthorized" }, auth ? 200 : 401);
     if (url.pathname === "/api/counts") {
       const publicPosts = posts.filter((p) => p.status !== "draft" && (!p.publishAt || p.publishAt <= new Date().toISOString()));
       const counts = { all: publicPosts.length };

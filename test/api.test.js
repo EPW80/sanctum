@@ -332,7 +332,9 @@ test("media: a legacy scriptable file already in GridFS is served as a download"
   });
   await mongoose.disconnect();
 
-  const res = await api("GET", `/api/media/${fileId}`);
+  // Unattached files are owner-only; the owner still gets a safe download.
+  assert.equal((await api("GET", `/api/media/${fileId}`)).status, 404);
+  const res = await api("GET", `/api/media/${fileId}`, { token: TOKEN });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "application/octet-stream");
   assert.equal(res.headers.get("content-disposition"), "attachment");
@@ -933,4 +935,136 @@ test('catalog: oldest pagination traverses tied timestamps without duplicates or
     } while (cursor);
     assert.deepEqual(found, ids); assert.equal(new Set(found).size, 5);
   } finally { await connection.collection('posts').deleteMany({ postId: { $in: ids } }); await connection.close(); }
+});
+
+// === Security hardening ===
+function rawFetch(path, opts = {}) {
+  return fetch(`${BASE}${path}`, { redirect: "manual", ...opts });
+}
+
+test("security: draft media is 404 anonymously and private for the owner", async () => {
+  const res = await createPost({ title: "draft media", status: "draft", media: [{ id: "m1", type: "image/png", data: PNG }] });
+  assert.equal(res.status, 201);
+  const { post } = await res.json();
+  const fileId = post.media[0].fileId;
+  assert.equal((await api("GET", `/api/media/${fileId}`)).status, 404);
+  const owner = await api("GET", `/api/media/${fileId}`, { token: TOKEN });
+  assert.equal(owner.status, 200);
+  assert.equal(owner.headers.get("cache-control"), "private, no-store");
+  // Publishing makes it public again.
+  await api("PUT", `/api/posts/${post.postId}`, { token: TOKEN, body: { status: "published" } });
+  assert.equal((await api("GET", `/api/media/${fileId}`)).status, 200);
+});
+
+test("security: authenticated API responses are private and vary on Authorization", async () => {
+  const authed = await api("GET", "/api/posts?status=all", { token: TOKEN });
+  assert.equal(authed.headers.get("cache-control"), "private, no-store");
+  assert.match(authed.headers.get("vary") || "", /Authorization/i);
+  const anon = await api("GET", "/api/posts");
+  assert.notEqual(anon.headers.get("cache-control"), "private, no-store");
+  assert.match(anon.headers.get("vary") || "", /Authorization/i);
+});
+
+test("security: public JSON bodies are capped; authenticated legacy posts are not", async () => {
+  const big = JSON.stringify({ type: "star", pad: "x".repeat(300 * 1024) });
+  const res = await rawFetch("/api/posts/post_1234567890_abcd/react", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: big,
+  });
+  assert.equal(res.status, 413);
+  const body = await res.json();
+  assert.equal(body.error, "request body too large");
+  const content = "y".repeat(40_000);
+  const media = [{ id: "m1", type: "image/png", data: PNG }];
+  const ok = await createPost({ title: "large", content, tags: [], media, artist: "a".repeat(100) });
+  assert.equal(ok.status, 201);
+  // An unauthenticated large post is rejected before its body is parsed.
+  const anon = await rawFetch("/api/posts", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "x", content: "z".repeat(2 * 1024 * 1024) }),
+  });
+  assert.equal(anon.status, 401);
+});
+
+test("security: malformed JSON returns a JSON error without a stack trace", async () => {
+  const res = await rawFetch("/api/posts/post_1234567890_abcd/react", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{not json",
+  });
+  assert.equal(res.status, 400);
+  const text = await res.text();
+  assert.deepEqual(JSON.parse(text), { error: "invalid JSON body" });
+  assert.doesNotMatch(text, /at .*\.js|node_modules/);
+});
+
+test("security: hardening headers are present and x-powered-by is gone", async () => {
+  const res = await rawFetch("/");
+  assert.equal(res.headers.get("x-powered-by"), null);
+  assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(res.headers.get("cross-origin-opener-policy"), "same-origin");
+  assert.match(res.headers.get("permissions-policy"), /camera=\(\)/);
+  const csp = res.headers.get("content-security-policy");
+  for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "script-src 'self'"]) assert.ok(csp.includes(d), d);
+});
+
+test("security: /admin redirects into the hash-routed admin view", async () => {
+  for (const path of ["/admin", "/admin/upload"]) {
+    const res = await rawFetch(path);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get("location"), `/#${path}`);
+  }
+});
+
+test("security: the shell links nowhere to admin", async () => {
+  const html = await (await rawFetch("/")).text();
+  assert.doesNotMatch(html, /href="#\/admin"/);
+});
+
+test("security: sessions — exchange, use, renew, reject forgeries", async () => {
+  const anon = await rawFetch("/api/auth/session", { method: "POST" });
+  assert.equal(anon.status, 401);
+  const bad = await api("POST", "/api/auth/session", { token: "nope" });
+  assert.equal(bad.status, 401);
+
+  const res = await api("POST", "/api/auth/session", { token: TOKEN });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
+  const { token, expiresAt } = await res.json();
+  assert.match(token, /^sess\.\d{13}\.\d{13}\.[a-f0-9]{64}$/);
+  assert.ok(!token.includes(TOKEN));
+  assert.ok(expiresAt > Date.now() && expiresAt <= Date.now() + 30 * 60 * 1000 + 1000);
+
+  assert.equal((await api("GET", "/api/auth/check", { token })).status, 200);
+  const created = await createPost({ title: "via session" });
+  assert.equal(created.status, 201);
+  const viaSession = await api("POST", "/api/posts", { token, body: { title: "s", content: "c" } });
+  assert.equal(viaSession.status, 201);
+
+  const renewed = await (await api("POST", "/api/auth/session", { token })).json();
+  assert.equal(renewed.token.split(".")[1], token.split(".")[1], "renewal keeps the original issue time");
+
+  const [, issued, expires, mac] = token.split(".");
+  const tampered = `sess.${issued}.${Number(expires) + 60_000}.${mac}`;
+  assert.equal((await api("POST", "/api/posts", { token: tampered, body: { title: "x", content: "y" } })).status, 401);
+  const expired = `sess.${Date.now() - 3_600_000}.${Date.now() - 1000}.${"0".repeat(64)}`;
+  assert.equal((await api("GET", "/api/auth/check", { token: expired })).status, 401);
+});
+
+test("security: no response ever contains the admin token", async () => {
+  const draft = await (await createPost({ title: "token sweep", status: "draft" })).json();
+  const paths = [
+    "/", "/index.html", "/admin", "/feed.xml", "/health", "/js/config.js", "/js/auth.js",
+    "/api/posts", "/api/posts?status=all", "/api/counts", "/api/posts/summary",
+    `/api/posts/${draft.post.postId}`, "/api/nope", "/api/analytics/summary",
+  ];
+  for (const path of paths) {
+    for (const token of [undefined, TOKEN, "wrong-token"]) {
+      const res = await rawFetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const text = await res.text();
+      const headers = JSON.stringify([...res.headers]);
+      assert.ok(!text.includes(TOKEN) && !headers.includes(TOKEN), `${path} leaked the token (auth: ${!!token})`);
+    }
+  }
+  for (const body of ["{bad", JSON.stringify({ title: "x", content: "y" })]) {
+    const res = await rawFetch("/api/posts", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer wrong" }, body });
+    assert.ok(!(await res.text()).includes(TOKEN));
+  }
 });
