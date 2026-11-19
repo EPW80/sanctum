@@ -890,3 +890,47 @@ test('tracks: inline legacy audio gets a seekable list URL without migration or 
     assert.equal((await api('GET', url, { token: TOKEN })).status, 200);
   } finally { await connection.close(); }
 });
+
+test('catalog: UTC years, public facets and duration totals cover the complete collection', async () => {
+  const connection = await mongoose.createConnection(MONGODB_URI).asPromise();
+  const ids = Array.from({length: 6}, (_,i) => `post_${Date.now()}_cat${i}`);
+  const fixture = (i, date, extra = {}) => ({ postId: ids[i], title: 'catalog fixture', content: 'catalog fixture', category: 'sound', tags: ['catalogfixture'], createdAt: new Date(date), status: 'published', publishAt: null,
+    media: [{ id: 'a', type: 'audio/wav', duration: 30 }], ...extra });
+  try {
+    await connection.collection('posts').insertMany([
+      fixture(0, '2024-12-31T23:59:59.999Z'),
+      fixture(1, '2025-01-01T00:00:00Z'),
+      fixture(2, '2025-06-01T00:00:00Z', { category: 'sketch', media: [{ id: 'a', type: 'audio/mp3' }, { id: 'b', type: 'audio/wav', duration: 12 }] }),
+      fixture(3, '2025-07-01T00:00:00Z', { status: 'draft' }),
+      fixture(4, '2025-08-01T00:00:00Z', { publishAt: new Date('2099-01-01') }),
+      fixture(5, '2025-09-01T00:00:00Z', { category: 'note', media: [] }),
+    ]);
+    const summary = await (await api('GET', '/api/posts/summary?hasAudio=true&tag=catalogfixture&year=2025&category=sound&status=all', { token: TOKEN })).json();
+    assert.equal(summary.total, 1);
+    assert.equal(summary.knownDurationSec, 30);
+    assert.equal(summary.unknownDurationCount, 0);
+    assert.deepEqual(summary.years, [{ year: 2025, count: 1 }, { year: 2024, count: 1 }]);
+    assert.deepEqual(summary.categories, { sound: 1, sketch: 1 });
+    const all = await (await api('GET', '/api/posts/summary?hasAudio=true&tag=catalogfixture')).json();
+    assert.equal(all.total, 3); assert.equal(all.knownDurationSec, 72); assert.equal(all.unknownDurationCount, 1);
+    const listed = await (await api('GET', '/api/posts?year=2025&tag=catalogfixture')).json();
+    assert.equal(listed.posts.length, 3);
+    assert.ok(listed.posts.every((p) => p.createdAt.startsWith('2025')));
+    assert.equal((await api('GET', '/api/posts?year=invalid')).status, 400);
+    assert.equal((await api('GET', '/api/posts/summary?year=9999')).status, 400);
+  } finally { await connection.collection('posts').deleteMany({ postId: { $in: ids } }); await connection.close(); }
+});
+
+test('catalog: oldest pagination traverses tied timestamps without duplicates or omissions', async () => {
+  const connection = await mongoose.createConnection(MONGODB_URI).asPromise();
+  const ids = Array.from({length: 5}, (_,i) => `post_${Date.now()}_old${i}`);
+  try {
+    await connection.collection('posts').insertMany(ids.map((postId,i) => ({ postId, title: `oldest ${i}`, content: 'body', category: 'note', tags: ['oldestfixture'], createdAt: new Date(i < 3 ? '2023-01-01' : '2023-01-02'), status: 'published', publishAt: null })));
+    const found = []; let cursor = '';
+    do {
+      const data = await (await api('GET', `/api/posts?sort=oldest&tag=oldestfixture&limit=2${cursor ? `&before=${encodeURIComponent(cursor)}` : ''}`)).json();
+      found.push(...data.posts.map((p) => p.postId)); cursor = data.nextCursor;
+    } while (cursor);
+    assert.deepEqual(found, ids); assert.equal(new Set(found).size, 5);
+  } finally { await connection.collection('posts').deleteMany({ postId: { $in: ids } }); await connection.close(); }
+});

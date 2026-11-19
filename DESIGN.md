@@ -1,48 +1,45 @@
-# sanctum music interface
+# sanctum — Index
 
-## Reference and adaptation
+The primary reference is **1a Index** in `design_handoff_sanctum_redesign/Sanctum Mockups.dc.html` and its README. The HTML is a reference, not a runtime dependency. The application keeps its vanilla JS modules, plain CSS, hash routing and single audio element. The other two visual directions are not implemented.
 
-Reference: [SoundCloud](https://soundcloud.com/), retrieved through Firecrawl on November 15, 2026. The full-page desktop capture at 1440×1000 was visually inspected. It showed a dark homepage, an artist-led hero, prominent search and upload actions, artwork discovery cards, and a fixed bottom playback bar. The page content also exposed Home, Feed, Library and queue controls. A desktop capture does not establish mobile behavior.
-
-Firecrawl identified Söhne typography, a four-pixel spacing unit and small control radii. Its automated branding palette included blue link colors from the dark page. Those values are evidence about that capture, rather than a specification for sanctum.
-
-The requested implementation is a light adaptation with orange accents. Its layout, responsive behavior and token values below are deliberate local choices. Keep sanctum branding, original interface copy and owner-provided artwork; do not copy SoundCloud's logo, artists, track catalog or marketing photographs.
-
-[Inspected Firecrawl reference capture](docs/soundcloud-reference.png) (the reference is dark; the implementation below is a fixed light adaptation).
-
-## Tokens
+## Tokens and assets
 
 | Role | Value |
 | --- | --- |
-| Page background | `#f5f5f5` |
-| Content surfaces | `#ffffff` |
-| Navigation | `#202020` |
-| Primary text | `#222222` |
-| Secondary text | `#626262` |
-| Playback/button accent | `#ff5500`, with dark button labels |
-| Accessible orange text/focus | `#b83d00` |
-| Soft accent surface | `#fff0e8` |
-| Border | `#e2e2e2` |
-| Error / success | `#b83226` / `#167344` |
-| Typeface | Self-hosted Manrope, with system sans-serif fallback |
-| Content maximum | 1240px music shell; 880px Archive/article; 780px admin |
+| Paper / secondary paper | `#f6f4ee` / `#efece4` |
+| Ink / secondary text | `#1d1b17` / `#6b665c` |
+| Rust / small accent text | `#c4553f` / `#a84230` |
+| Accessible rust button fill | `#c1533e` with white labels |
+| Accent on dark | `#e06a50` (progress), `#e88a72` (text/focus) |
+| Rules / chip borders | `#d8d3c6` / `#c9c3b5` |
+| Typeface | Self-hosted IBM Plex Mono 400/500/600 and italic 400 |
+| Maximum content width | 1180px |
+| Horizontal gutters | 40px desktop, 20px below 800px |
+| Corners / shadows | Square / none |
 
-Use semantic CSS custom properties for component colors. The illustration-only vinyl grooves and artwork placeholders have their own decorative colors. There is one light palette and no appearance preference or operating-system theme override.
+The small adjustment to rust button fills gives normal-size white labels AA contrast. Interface copy is lowercase; authored titles, content, filenames and names retain their original case. Unicode glyphs replace icon libraries. Existing artwork remains authoritative; missing artwork uses local CSS stripes. The warm paper palette is fixed regardless of OS or stored appearance preferences.
 
-## Components and layout
+## Layout and behavior
 
-- Sticky dark navigation: sanctum wordmark, Discover/Tracks/Archive, track search, Tip (only when Stripe is configured; coin-only on small screens) and Upload. On small screens, section links occupy a second row.
-- Discover: a two-column editorial hero, newest release, six recent-upload cards, upload invitation and footer. Mobile stacks and shortens the hero.
-- Track cards: square cover, visible circular play button, linked title, artist, first tag and duration. CSS artwork placeholders cover missing images without external requests.
-- Track detail: cover, artist, title, copy-link action, shared-player controls, optional real waveform, description, reactions and tags.
-- Persistent player: transport, seek/time, volume/mute, current recording and queue. Mobile uses a compact metadata/transport row and a full-width seek row; mute remains available in the app, while volume uses native device controls.
-- Queue: an anchored, scrollable panel with selected-track state and Escape-to-close keyboard behavior.
-- Archive and admin: preserve existing capabilities and data, restyled with the fixed palette and sans-serif typography.
+- Public navigation: wordmark, discover/tracks/archive, expandable track search, optional tip, and owner-only upload. The admin header uses an inverted palette and its own navigation.
+- Discover: ruled split hero with latest real release, 400px artwork column, and up to six recent releases in compact numbered rows.
+- Tracks: ruled rows, actual category filters, newest/oldest ordering, collection totals and views. Searches retain relevance ordering. Row numbers indicate positions in the displayed collection, not permanent release identifiers.
+- Archive: sticky year rail, UTC month/day grouping and dotted list rules. It includes every public post and track, retaining search, category/tag filters and load more.
+- Details: 260px artwork, 44px title, inline audio controls, markdown liner notes, existing reactions, tags, sharing and conditional tips. Multiple audio attachments and mixed-media posts remain available.
+- Player: fixed ink bar, track identity on the left, transport/progress in the center, volume and Next up on the right. Only explicit play actions start audio; navigation never replaces the captured queue.
+- Next up: 340px drawer reserving content space at wide widths; overlay at narrower widths. Upcoming tracks support drag, up/down buttons, removal and shift-click removal. The current item cannot be removed or reordered; playback stops at the end.
+- Admin: ruled posts table, UTC analytics with segmented date ranges, and a two-column editor with publish controls and the optional assistant in a paper sidebar. Saves remain explicit, with truthful saved/unsaved/saving status and a local timezone label on scheduling.
+- Stats show recorded views and reactions. Ninety days use 45 visual buckets; the accessible daily table retains all 90 days. There are no fabricated tips, play counts or historical comparisons.
+- Tips use three square modal stages and only show thanks after server verification. Existing Stripe checkout and AI review/publish contracts remain intact.
 
-## Assets, motion and accessibility
+## Responsive and accessibility
 
-Artwork comes from existing GridFS URLs or legacy inline media. New unsaved file previews use browser-local blob URLs, revoked when removed or when the editor closes. The fallback vinyl illustration and artwork placeholders are CSS, not invented release artwork.
+Below 800px, hero/detail/editor columns stack, the archive rail becomes an inline filter area, and secondary track columns disappear. The compact player shows identity, play/pause and queue. Opening Next up also exposes seek, previous/next and mute on phones; volume follows device controls.
 
-Never autoplay on page load. Keep one shared audio element outside routed views. Waveform extraction is optional and limited to files up to 32 MB to bound decoded-audio memory; larger or unsupported files retain a seek slider. Playback remains independent of extraction.
+Keep the skip link, accent focus outlines, native range inputs and radios, reduced-motion support, modal focus containment/background inertness, and error recovery. Player height is measured so content and the queue clear expanded controls and playback errors. No external font/script requests or relaxed CSP are needed.
 
-Preserve visible focus, reduced-motion support, descriptive play labels, status messages, modal focus management and page space below content for the fixed player. Test at 360px and 1280px. Linux/Chromium screenshots in the UI suite document the implementation; they are not claims of pixel-perfect SoundCloud reproduction.
+## Browsing data
+
+`GET /api/posts` adds UTC `year` and `sort=newest|oldest`; existing callers keep newest-first pagination. `GET /api/posts/summary` returns public matching counts, known audio duration, unknown-duration counts, and year/category facets, excluding pagination. Facets ignore their own selected filter. Summaries stay public even for authenticated owners. No schema migration is required.
+
+Browser tests cover the existing publishing/playback workflows and the new filters, queue editing, modal stages and responsive layouts. Reference captures at 360px, 800px and 1180px complement the desktop/mobile regression baselines.

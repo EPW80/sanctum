@@ -24,11 +24,18 @@ export function postIdFromHash(hash) {
   }
   return id.split("/")[0].trim();
 }
-export function boardHash(q, category, tag) {
+export function boardHash(q, category, tag, year = null) {
   const sp = new URLSearchParams();
+  if (year) sp.set("year", String(year));
   if (category) sp.set("category", category);
   if (tag) sp.set("tag", tag);
   if (q) sp.set("q", q);
   const s = sp.toString();
   return s ? `#/archive?${s}` : "#/archive";
+}
+
+export function parseCatalogParams(hash) {
+  const params = new URLSearchParams(hash.split("?")[1] || "");
+  const year = params.get("year");
+  return { year: /^[1-9]\d{3}$/.test(year || "") && +year <= 9998 ? year : null, sort: params.get("sort") === "oldest" ? "oldest" : "newest" };
 }

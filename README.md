@@ -1,18 +1,18 @@
 # sanctum
 
-An audio-first personal publishing app inspired by SoundCloud. Anyone can listen and browse; only the owner can upload or publish. The frontend uses vanilla JS, native ES modules and plain CSS with no build step, served by Express and MongoDB.
+An audio-first personal publishing app with a warm, monospace liner-notes interface. Anyone can listen and browse; only the owner can upload or publish. The frontend uses vanilla JS, native ES modules and plain CSS with no build step, served by Express and MongoDB.
 
 ## Features
 
-- Discover with the newest release and recent-upload artwork cards
-- Searchable, paginated Tracks collection and individual track pages
-- One persistent player with seeking, volume/mute, previous/next and a visible queue
+- Discover with the newest release and six ruled recent-release rows
+- Searchable, paginated Tracks collection with category filters, newest/oldest sorting, real totals and individual track pages
+- One persistent player with seeking, volume/mute, previous/next and an editable Next up queue
 - Streamed audio uploads up to 100 MB per file; optional cover art, artist, description and waveform
-- Archive preserves every existing text, image, audio and video post, category filters and shared links
+- Archive preserves every text, image, audio and video post, with UTC year/month grouping, category/tag filters and shared links
 - Owner administration (`#/admin`), drafts, scheduling, editing and deletion
 - GridFS media storage and byte-range streaming; images/video retain the 12 MB limit
 - Existing reactions, view analytics, tags, RSS, optional Stripe tips and optional AI authoring
-- Fixed light appearance with dark navigation and orange accents; no theme or ambient controls
+- Fixed paper/ink palette, rust accents, self-hosted IBM Plex Mono and square controls; see [design specification](DESIGN.md)
 
 The music views select posts containing audio, regardless of their original category. Categories remain thought, reflection, poem, story, lyric, sketch, sound and note. New audio uploads default to sound. Existing content needs no database migration.
 
@@ -29,7 +29,7 @@ cp .env.example .env   # or create .env by hand, see below
 npm run dev            # nodemon, or: npm start
 ```
 
-Then open http://localhost:3001.
+Then open http://localhost:3001. Development requests read the current HTML from disk, so frontend edits stay in sync without restarting the server. Backend changes still require a restart (`npm run dev` handles this automatically).
 
 ### Environment variables
 
@@ -113,7 +113,7 @@ Post records retain their existing identifiers and media array. `artist` is opti
 
 Busboy streams directly into GridFS with a 100 × 1024²-byte audio ceiling and 12 × 1024²-byte image/video ceiling, up to ten attachments. The JSON/base64 upload path retains its original 12 MB/file ceiling but is further capped by the 50 MB JSON request-body limit, so legacy JSON clients carrying several large attachments may be rejected; use the multipart form for large or many files. Audio post descriptions may be empty; text-only creations require content. Multipart writes clean up new files on validation, storage or cancellation failures. Replaced files are deleted only after the post write succeeds. The server and browser allow ten minutes per upload; production proxy limits still need release verification.
 
-The player starts only after a user action. A play action captures the currently loaded collection as its queue. Navigation, search and rendering do not replace it. At the final track it stops; queue and playback position are not persisted across reloads. Views remain views, not play counts.
+The player starts only after a user action. A play action captures the currently loaded collection as its queue. Navigation, search and rendering do not replace it. Upcoming entries can be dragged, moved with buttons, removed, or shift-clicked to remove. At the final track it stops; queue and playback position are not persisted across reloads. Views remain views, not play counts.
 
 ## Deployment
 
@@ -161,3 +161,11 @@ returns 401 and that disabled analytics leaves public content working.
 ## AI writing assistant
 
 Sanctum includes an optional admin writing agent with archive retrieval, source citations, independent evaluations, draft recovery, usage tracking, and a server-enforced publish gate. See [AI authoring setup and workflow](docs/ai-authoring.md). It is disabled until backend OpenAI credentials and a model are configured.
+
+## Collection browsing
+
+`GET /api/posts` accepts `year=YYYY` (UTC) and `sort=newest|oldest`, alongside existing `hasAudio`, `category`, `tag`, `q`, and pagination parameters. Full-text searches retain relevance ordering. Existing clients keep the same default ordering and cursor format.
+
+`GET /api/posts/summary` accepts the same content filters and returns `{ total, knownDurationSec, unknownDurationCount, years: [{ year, count }], categories: { [category]: count } }` across the entire matching public collection. Year/category facets ignore their own selected filter; totals include all selected filters. Drafts and future-scheduled posts are always excluded, even with an admin token. Invalid nonempty years return 400. Durations include all audio attachments; partial totals are labeled as known duration.
+
+Filters are represented in the hash URL. For example: `#/tracks?category=sketch&sort=oldest` and `#/archive?year=2025`. Old root-filter links remain supported. The public upload action appears after owner authentication; anonymous owners can still enter at `#/admin/upload`.

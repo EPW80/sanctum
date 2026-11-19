@@ -11,7 +11,7 @@ Audio-first personal publishing app with Discover, Tracks, an Archive of existin
 
 - **Frontend:** `public/index.html` (markup), `public/css/*.css` (styles), `public/js/*.js` (ES modules, entry `main.js`)
 - **Backend:** `server.js` (Express + Mongoose)
-- **Fonts:** self-hosted Manrope for all interface and content typography.
+- **Fonts:** self-hosted IBM Plex Mono for all interface and content typography.
 - **Auth:** Bearer token via `AUTH_TOKEN` env var (timing-safe comparison)
 - **Storage:** MongoDB. Media bytes live in GridFS (`/api/media/:id`); posts keep a `{ fileId }` reference. Legacy posts may still carry inline base64 data URIs until backfilled (`npm run migrate:media`).
 
@@ -19,7 +19,7 @@ Audio-first personal publishing app with Discover, Tracks, an Archive of existin
 
 ```text
 public/index.html   — markup for music, archive, post, admin, shared navigation/player and dialogs, #sanctum-config JSON block, <script type="module">
-public/css/         — base (fixed tokens/fonts), music, board, post, admin, stats, dialogs
+public/css/         — base (Index tokens/fonts), music, board, post, admin, stats, dialogs
 public/fonts/       — self-hosted fonts and licenses
 public/js/          — ES modules (see below); package.json {"type":"module"} lets Node tests import them
 server.js           — Express API + static file server (serves public/ only)
@@ -50,6 +50,7 @@ Frontend modules (public/js), imports only point down this list — no cycles:
 
 API endpoints:
 ├── GET    /api/posts             — list posts (public, strips media data)
+├── GET    /api/posts/summary     — public catalog totals and year/category facets
 ├── GET    /api/counts            — per-category totals of public posts (board tab counts)
 ├── GET    /api/posts/:id         — get single post (public)
 ├── POST   /api/posts             — create post (auth required)
@@ -70,9 +71,9 @@ API endpoints:
 
 ## Design Direction
 
-Read [DESIGN.md](DESIGN.md). SoundCloud-inspired, fixed light appearance: white surfaces, pale gray background, dark navigation and orange playback controls. Keep sanctum branding and self-hosted Manrope. There is no theme switching, ambient canvas system or three.js dependency. Stored appearance preferences are ignored.
+Read [DESIGN.md](DESIGN.md). Follow **1a Index** from `design_handoff_sanctum_redesign/`: warm paper, ink rules and player, rust accents, square corners, self-hosted IBM Plex Mono. Keep interface copy lowercase while preserving authored content. There is one fixed light palette and no theme/ambient controls.
 
-Use semantic CSS variables. Orange button fills use dark labels for contrast; orange text/focus uses the darker accessible accent token. Decorative artwork placeholders and the CSS vinyl illustration use their own colors. The music shell is at most 1240px, Archive/articles 880px, admin 780px.
+Use semantic CSS variables. Small accent text/focus and white-on-rust button fills have separate accessible tokens. Layouts target 1180px with 40px gutters, stacking below 800px. Public uploads are owner-only; anonymous owners enter through `#/admin/upload`.
 
 ## Categories
 
@@ -112,8 +113,14 @@ When renaming a storage key, always ship a migration — never drop user state.
 
 `#/` is Discover, `#/tracks?q=...` is the music collection, and `#/archive` is the full original board. Old root filter links still select Archive. `#/post/:id` and `#/admin` remain compatible; `#/admin/upload` opens composition after login.
 
-Audio eligibility is derived from media MIME type. `GET /api/posts?hasAudio=true` filters before paging. Summaries include an `audio` array and `artwork` URL without binary data. Existing post categories, IDs, AI provenance and view/reaction totals remain intact.
+Audio eligibility is derived from media MIME type. `GET /api/posts?hasAudio=true` filters before paging. List summaries include an `audio` array and `artwork` URL without binary data. Existing post categories, IDs, AI provenance and view/reaction totals remain intact.
 
 A play action captures the loaded collection as the queue. Navigation/search/pagination may rebind visible buttons but must not replace the queue or audio element. Stop at the last item. Never autoplay on page load or persist queue/position on reload. Playback errors must offer retry or another track. Waveform peaks are optional display data; limit browser decoding to files up to 32 MB and use a normal seek bar otherwise.
 
 History scroll restoration is manual so cached collections can restore their loaded pages and scroll positions. Analytics records Discover/Tracks/Archive as existing board targets; it does not introduce play counts.
+
+## Index browsing and queue
+
+`lib/catalog.js` shares listing filters and public summary aggregation. Lists accept UTC `year` and `sort=newest|oldest`; relevance-sorted search keeps its existing offset paging. Catalog totals ignore pagination; facets ignore their own selected filter. Summaries never include drafts or scheduled items, even for the owner. Category taxonomy and post schema are unchanged.
+
+Archive year/month/day grouping uses UTC. Queue edits only affect upcoming items; do not reset the global audio source while moving or removing them. Opening the queue exposes full transport controls on mobile. The editor uses explicit saves, not autosave. `stats-data.js` pairs the 90-day visual into 45 bars while preserving the complete daily table.

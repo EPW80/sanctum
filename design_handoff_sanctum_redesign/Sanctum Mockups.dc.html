@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics><meta name="design_doc_mode" content="canvas"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"><style>body{margin:0;background:#e4e2dc;font-family:system-ui,sans-serif}a{color:inherit;text-decoration:none}a:hover{opacity:.7}button{font:inherit}.dv-turn{padding:40px 44px 32px;border-bottom:1px solid rgba(0,0,0,.08);scroll-margin-top:16px}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 16px}.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:#1a1a1a;color:#fff;border-radius:4px;text-decoration:none}.dv-tname{font:600 13px/1.2 system-ui,sans-serif;color:#1a1a1a}.dv-opts{display:flex;flex-wrap:wrap;gap:64px;align-items:flex-start}.dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(0,0,0,.08);color:#1a1a1a;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 12px/1.3 system-ui,sans-serif;color:rgba(0,0,0,.6)}.dv-card{max-width:100%;border:1px solid rgba(0,0,0,.12);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.06);overflow:hidden}.dv-opt:target .dv-oid{background:#2a78d6;color:#fff}.dv-next{margin:28px 0 0;font:12px/1.5 system-ui,sans-serif;color:rgba(0,0,0,.5)}.dv-note{max-width:860px;font:13px/1.55 system-ui,sans-serif;color:rgba(0,0,0,.65);margin:0 0 28px}.dv-cap{font:500 11px ui-monospace,Menlo,monospace;color:rgba(0,0,0,.5);margin:32px 0 8px;letter-spacing:.04em}</style></helmet>
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Three redesign directions · mono only · accent #c4553f · desktop 1180</span></div>
+<p class="dv-note">All evolve today's lowercase voice and unicode glyphs (▥ ⌕ ◖)) ☷) — no icon set, one typeface (IBM Plex Mono), one red accent. <a class="dv-oid" href="#1a">1a</a> <b>Index</b> (light) — liner-notes booklet, ruled lists; all 8 screens. <a class="dv-oid" href="#1b">1b</a> <b>Listening room</b> (dark) — cover-led, player as hero; 4 screens. <a class="dv-oid" href="#1c">1c</a> <b>Shrine</b> (light) — one release at a time, centered; 3 screens. Clickable: play/pause, stats range, tip amounts, publish mode.</p>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a"><div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Index — warm paper, ruled lists, ink-black player bar</div>
+<div style="width:1180px;display:flex;flex-direction:column">
+
+<div class="dv-cap" style="margin-top:4px">01 · discover + persistent player</div>
+<div class="dv-card" style="background:#f6f4ee;color:#1d1b17;font-family:'IBM Plex Mono',monospace">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 40px;border-bottom:1px solid #1d1b17">
+<div style="display:flex;align-items:center;gap:40px"><a href="#" style="font-weight:600;font-size:15px">▥ sanctum</a><nav style="display:flex;gap:24px;font-size:13px"><a href="#" style="color:#c4553f">● discover</a><a href="#">tracks</a><a href="#">archive</a></nav></div>
+<div style="display:flex;align-items:center;gap:20px;font-size:13px"><span>⌕</span><a href="#">tip</a><a href="#" style="border:1px solid #1d1b17;padding:6px 12px">↑ upload</a></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 400px;border-bottom:1px solid #1d1b17">
+<div style="padding:56px 40px 44px;border-right:1px solid #1d1b17;display:flex;flex-direction:column;justify-content:space-between;gap:32px">
+<div><div style="font-size:12px;letter-spacing:.06em;color:#6b665c">latest · nov 14 · № 24</div>
+<h1 style="font-weight:500;font-size:68px;line-height:1;letter-spacing:-.05em;margin:20px 0 22px">find your next<br>favorite<span style="color:#c4553f">_</span></h1>
+<p style="font-size:15px;line-height:1.65;max-width:500px;margin:0;color:#4a463e;text-wrap:pretty">made here. heard everywhere. new sketches, finished songs, and the notes behind them.</p></div>
+<div style="display:flex;gap:12px;font-size:13px"><button onClick="{{ togglePlay }}" style="font-weight:500;font-size:13px;font-family:'IBM Plex Mono';background:#c4553f;color:#fff;border:0;padding:12px 18px;cursor:pointer">{{ playLabel }}&nbsp; play latest</button><a href="#" style="border:1px solid #1d1b17;padding:11px 18px">browse tracks →</a></div></div>
+<div style="padding:24px;display:flex;flex-direction:column;gap:12px">
+<div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,#e6e2d8 0 8px,#efece4 8px 16px);display:flex;align-items:center;justify-content:center;font-size:11px;color:#8a8476">cover art</div>
+<div style="display:flex;justify-content:space-between;font-size:13px"><span>low tide, again</span><span style="color:#6b665c">3:42</span></div></div></div>
+<div style="padding:28px 40px 8px;display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-weight:500;font-size:13px;margin:0;letter-spacing:.06em">recent — 06</h2><a href="#" style="font-size:12px;color:#6b665c">all tracks →</a></div>
+<div style="padding:0 40px 32px">
+<sc-for list="{{ tracks6 }}" as="t" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:40px 44px minmax(0,1fr) 140px 70px 30px;align-items:center;gap:16px;padding:12px 0;border-top:1px solid #d8d3c6;font-size:13px">
+<span style="color:#8a8476">{{ t.n }}</span><div style="width:44px;height:44px;background:repeating-linear-gradient(135deg,#e6e2d8 0 5px,#efece4 5px 10px)"></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:500">{{ t.title }}</span><span style="font-size:11px;color:#6b665c">{{ t.tag }}</span></div>
+<span style="color:#6b665c">{{ t.date }}</span><span>{{ t.len }}</span><span style="text-align:right">▶</span></div>
+</sc-for></div>
+<div style="display:grid;grid-template-columns:260px minmax(0,1fr) 200px;align-items:center;gap:24px;padding:14px 40px;background:#1d1b17;color:#f6f4ee;font-size:12px">
+<div style="display:flex;align-items:center;gap:12px"><div style="width:36px;height:36px;background:repeating-linear-gradient(135deg,#3a372f 0 5px,#2b2923 5px 10px)"></div><div style="display:flex;flex-direction:column;gap:2px"><span>low tide, again</span><span style="color:#a39d8f">sanctum</span></div></div>
+<div style="display:flex;align-items:center;gap:16px"><span>◀▏</span><button onClick="{{ togglePlay }}" style="background:none;border:0;color:inherit;font-size:14px;cursor:pointer">{{ playLabel }}</button><span>▏▶</span><span style="color:#a39d8f">1:18</span><div style="flex:1;height:2px;background:#4a463d"><div style="width:35%;height:2px;background:#e06a50"></div></div><span style="color:#a39d8f">3:42</span></div>
+<div style="display:flex;justify-content:flex-end;gap:18px"><span>◖))</span><span>☷ next up</span></div></div></div>
+
+<div class="dv-cap">02 · tracks</div>
+<div class="dv-card" style="background:#f6f4ee;color:#1d1b17;font-family:'IBM Plex Mono',monospace">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 40px;border-bottom:1px solid #1d1b17">
+<div style="display:flex;align-items:center;gap:40px"><a href="#" style="font-weight:600;font-size:15px">▥ sanctum</a><nav style="display:flex;gap:24px;font-size:13px"><a href="#">discover</a><a href="#" style="color:#c4553f">● tracks</a><a href="#">archive</a></nav></div>
+<div style="display:flex;align-items:center;gap:20px;font-size:13px"><span>⌕</span><a href="#">tip</a><a href="#" style="border:1px solid #1d1b17;padding:6px 12px">↑ upload</a></div></div>
+<div style="padding:44px 40px 24px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
+<div><h1 style="font-weight:500;font-size:48px;letter-spacing:-.05em;margin:0">tracks</h1><p style="font-size:12px;color:#6b665c;margin:10px 0 0">24 releases · 1h 31m total</p></div>
+<div style="display:flex;gap:8px;font-size:12px"><span style="background:#1d1b17;color:#f6f4ee;padding:7px 12px">all</span><span style="border:1px solid #c9c3b5;padding:6px 12px">finished</span><span style="border:1px solid #c9c3b5;padding:6px 12px">sketches</span><span style="border:1px solid #c9c3b5;padding:6px 12px">live</span><span style="padding:7px 0 7px 12px;color:#6b665c">newest ▾</span></div></div>
+<div style="padding:0 40px 8px;display:grid;grid-template-columns:40px minmax(0,1fr) 140px 90px 70px 30px;gap:16px;font-size:11px;color:#8a8476;letter-spacing:.06em"><span>#</span><span>title</span><span>released</span><span>plays</span><span>length</span><span></span></div>
+<div style="padding:0 40px 40px">
+<sc-for list="{{ tracks }}" as="t" hint-placeholder-count="8">
+<div style="display:grid;grid-template-columns:40px minmax(0,1fr) 140px 90px 70px 30px;align-items:baseline;gap:16px;padding:14px 0;border-top:1px solid #d8d3c6;font-size:13px;background:{{ t.rowBg }}">
+<span style="color:{{ t.numColor }}">{{ t.marker }}</span><div style="display:flex;align-items:baseline;gap:12px"><span style="font-size:15px;font-weight:500">{{ t.title }}</span><span style="font-size:11px;color:#6b665c">{{ t.tag }}</span></div>
+<span style="color:#6b665c">{{ t.date }}</span><span style="color:#6b665c">{{ t.plays }}</span><span>{{ t.len }}</span><span style="text-align:right">▶</span></div>
+</sc-for></div></div>
+
+<div class="dv-cap">03 · track detail + next up drawer</div>
+<div class="dv-card" style="background:#f6f4ee;color:#1d1b17;font-family:'IBM Plex Mono',monospace">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 40px;border-bottom:1px solid #1d1b17">
+<div style="display:flex;align-items:center;gap:40px"><a href="#" style="font-weight:600;font-size:15px">▥ sanctum</a><nav style="display:flex;gap:24px;font-size:13px"><a href="#">discover</a><a href="#" style="color:#c4553f">● tracks</a><a href="#">archive</a></nav></div>
+<div style="display:flex;align-items:center;gap:20px;font-size:13px"><span>⌕</span><a href="#">tip</a><a href="#" style="border:1px solid #1d1b17;padding:6px 12px">↑ upload</a></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 340px">
+<div style="padding:36px 40px 48px;display:flex;flex-direction:column;gap:28px">
+<a href="#" style="font-size:12px;color:#6b665c">← tracks</a>
+<div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:32px;align-items:end">
+<div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,#e6e2d8 0 8px,#efece4 8px 16px);display:flex;align-items:center;justify-content:center;font-size:11px;color:#8a8476">cover art</div>
+<div style="display:flex;flex-direction:column;gap:14px"><span style="font-size:12px;color:#6b665c">№ 24 · finished · nov 14, 2026</span><h1 style="font-weight:500;font-size:44px;line-height:1.05;letter-spacing:-.05em;margin:0">low tide, again</h1>
+<div style="display:flex;align-items:center;gap:14px;font-size:12px"><button onClick="{{ togglePlay }}" style="width:44px;height:44px;background:#c4553f;color:#fff;border:0;cursor:pointer;font-size:14px">{{ playLabel }}</button><span>1:18</span><div style="flex:1;height:2px;background:#d8d3c6"><div style="width:35%;height:2px;background:#1d1b17"></div></div><span>3:42</span></div></div></div>
+<div style="max-width:620px;font-size:14px;line-height:1.75;color:#33302a;display:flex;flex-direction:column;gap:16px;border-top:1px solid #d8d3c6;padding-top:24px">
+<p style="margin:0;text-wrap:pretty">recorded in one take on a borrowed upright, late, with the window open. the tape hiss is staying in — it's the room as much as the piano is.</p>
+<h3 style="font-size:14px;font-weight:600;margin:8px 0 0">## what changed</h3>
+<p style="margin:0">the bridge from the september sketch is gone. the left hand carries it now.</p>
+<p style="margin:0;padding-left:16px;border-left:2px solid #c4553f;color:#6b665c">&gt; play it quiet. it gets better quiet.</p></div>
+<div style="display:flex;gap:10px;font-size:13px"><span style="border:1px solid #c9c3b5;padding:7px 12px">♥ 41</span><span style="border:1px solid #c9c3b5;padding:7px 12px">✦ 12</span><span style="border:1px solid #c9c3b5;padding:7px 12px">☾ 9</span><a href="#" style="margin-left:auto;padding:7px 12px;color:#c4553f">put a coin in the jar →</a></div></div>
+<div style="border-left:1px solid #1d1b17;background:#efece4;padding:24px;display:flex;flex-direction:column;gap:4px">
+<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:14px"><h2 style="font-size:13px;font-weight:600;margin:0">☷ next up</h2><span>✕</span></div>
+<div style="font-size:11px;color:#8a8476;margin-bottom:6px">now playing</div>
+<div style="display:flex;gap:12px;align-items:center;padding:10px;background:#1d1b17;color:#f6f4ee;font-size:13px"><span style="color:#e06a50">▶</span><span style="flex:1">low tide, again</span><span style="color:#a39d8f">3:42</span></div>
+<div style="font-size:11px;color:#8a8476;margin:16px 0 6px">queued · auto from tracks</div>
+<sc-for list="{{ queue }}" as="q" hint-placeholder-count="5">
+<div style="display:flex;gap:12px;align-items:center;padding:10px;border-bottom:1px solid #d8d3c6;font-size:13px"><span style="color:#8a8476">⋮⋮</span><span style="flex:1">{{ q.title }}</span><span style="color:#6b665c">{{ q.len }}</span></div>
+</sc-for>
+<div style="font-size:11px;color:#8a8476;margin-top:12px">drag to reorder · shift-click to remove</div></div></div>
+<div style="display:grid;grid-template-columns:260px minmax(0,1fr) 200px;align-items:center;gap:24px;padding:14px 40px;background:#1d1b17;color:#f6f4ee;font-size:12px">
+<div style="display:flex;align-items:center;gap:12px"><div style="width:36px;height:36px;background:repeating-linear-gradient(135deg,#3a372f 0 5px,#2b2923 5px 10px)"></div><span>low tide, again</span></div>
+<div style="display:flex;align-items:center;gap:16px"><span>◀▏</span><button onClick="{{ togglePlay }}" style="background:none;border:0;color:inherit;font-size:14px;cursor:pointer">{{ playLabel }}</button><span>▏▶</span><div style="flex:1;height:2px;background:#4a463d"><div style="width:35%;height:2px;background:#e06a50"></div></div></div>
+<div style="display:flex;justify-content:flex-end;gap:18px"><span>◖))</span><span style="color:#e06a50">☷ next up</span></div></div></div>
+
+<div class="dv-cap">04 · archive</div>
+<div class="dv-card" style="background:#f6f4ee;color:#1d1b17;font-family:'IBM Plex Mono',monospace">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 40px;border-bottom:1px solid #1d1b17">
+<div style="display:flex;align-items:center;gap:40px"><a href="#" style="font-weight:600;font-size:15px">▥ sanctum</a><nav style="display:flex;gap:24px;font-size:13px"><a href="#">discover</a><a href="#">tracks</a><a href="#" style="color:#c4553f">● archive</a></nav></div>
+<div style="display:flex;align-items:center;gap:20px;font-size:13px"><span>⌕</span><a href="#">tip</a><a href="#" style="border:1px solid #1d1b17;padding:6px 12px">↑ upload</a></div></div>
+<div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;padding:44px 40px 56px">
+<div style="display:flex;flex-direction:column;gap:10px;font-size:13px;position:sticky;top:0"><h1 style="font-weight:500;font-size:48px;letter-spacing:-.05em;margin:0 0 16px">archive</h1><span style="color:#c4553f">● 2026 · 18</span><span>○ 2025 · 6</span><span style="color:#6b665c;margin-top:12px;font-size:12px">everything, in order.<br>posts and tracks.</span></div>
+<div style="display:flex;flex-direction:column;gap:36px">
+<sc-for list="{{ archive }}" as="m" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:24px;border-top:1px solid #1d1b17;padding-top:14px">
+<span style="font-size:13px;font-weight:600">{{ m.month }}</span>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{ m.items }}" as="i" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 80px 60px;gap:12px;padding:8px 0;font-size:13px;border-bottom:1px dotted #c9c3b5"><span style="color:#8a8476">{{ i.day }}</span><span>{{ i.title }}</span><span style="color:#6b665c">{{ i.kind }}</span><span style="text-align:right;color:#6b665c">{{ i.len }}</span></div>
+</sc-for></div></div>
+</sc-for></div></div></div>
+
+<div class="dv-cap">05 · admin · stats + posts</div>
+<div class="dv-card" style="background:#f6f4ee;color:#1d1b17;font-family:'IBM Plex Mono',monospace">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 40px;border-bottom:1px solid #1d1b17;background:#1d1b17;color:#f6f4ee">
+<div style="display:flex;align-items:center;gap:16px;font-size:13px"><a href="#" style="font-weight:600;font-size:15px">▥ sanctum</a><span style="color:#a39d8f">/</span><span>admin</span></div>
+<div style="display:flex;align-items:center;gap:24px;font-size:13px"><span style="color:#e06a50">● stats</span><span>posts</span><a href="#" style="background:#c4553f;color:#fff;padding:6px 12px">+ new upload</a><span style="color:#a39d8f">log out</span></div></div>
+<div style="padding:36px 40px 0;display:flex;justify-content:space-between;align-items:flex-end">
+<div><h1 style="font-weight:500;font-size:40px;letter-spacing:-.05em;margin:0">stats</h1><p style="font-size:11px;color:#6b665c;margin:8px 0 0;max-width:520px;line-height:1.6">utc calendar days, including today. recorded views and reactions, not unique visitors.</p></div>
+<div style="display:flex;border:1px solid #1d1b17;font-size:12px">
+<sc-for list="{{ ranges }}" as="r" hint-placeholder-count="3"><button onClick="{{ r.pick }}" style="font-family:'IBM Plex Mono';font-size:12px;border:0;padding:8px 14px;cursor:pointer;background:{{ r.bg }};color:{{ r.fg }}">{{ r.label }}</button></sc-for></div></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:28px 40px 0;border:1px solid #1d1b17">
+<sc-for list="{{ kpis }}" as="k" hint-placeholder-count="3"><div style="padding:20px;border-right:1px solid #1d1b17;display:flex;flex-direction:column;gap:6px"><span style="font-size:11px;color:#6b665c">{{ k.label }}</span><span style="font-size:36px;font-weight:500;letter-spacing:-.04em">{{ k.value }}</span><span style="font-size:11px;color:#c4553f">{{ k.delta }}</span></div></sc-for></div>
+<div style="margin:0 40px;border:1px solid #1d1b17;border-top:0;padding:24px 20px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:flex-end;gap:3px;height:140px"><sc-for list="{{ bars }}" as="b" hint-placeholder-count="30"><div style="flex:1;height:{{ b.h }}%;background:{{ b.c }}"></div></sc-for></div>
+<div style="display:flex;justify-content:space-between;font-size:10px;color:#8a8476"><span>{{ rangeStart }}</span><span>today</span></div></div>
+<div style="padding:32px 40px 44px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><h2 style="font-size:13px;font-weight:600;margin:0">posts</h2><span style="font-size:12px;color:#6b665c">sorted by views ▾</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 100px 90px 90px 80px;gap:16px;font-size:11px;color:#8a8476;padding:6px 0"><span>title</span><span>status</span><span>views</span><span>reactions</span><span></span></div>
+<sc-for list="{{ posts }}" as="p" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 100px 90px 90px 80px;gap:16px;padding:11px 0;border-top:1px solid #d8d3c6;font-size:13px;align-items:center"><span style="font-weight:500">{{ p.title }}</span><span style="font-size:11px;color:{{ p.sc }}">{{ p.status }}</span><span>{{ p.views }}</span><span>{{ p.reacts }}</span><span style="text-align:right;color:#6b665c">edit →</span></div>
+</sc-for></div></div>
+
+<div class="dv-cap">06 · admin · new post / upload</div>
+<div class="dv-card" style="background:#f6f4ee;color:#1d1b17;font-family:'IBM Plex Mono',monospace">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 40px;background:#1d1b17;color:#f6f4ee">
+<div style="display:flex;align-items:center;gap:16px;font-size:13px"><a href="#" style="font-weight:600;font-size:15px">▥ sanctum</a><span style="color:#a39d8f">/</span><span>posts</span><span style="color:#a39d8f">/</span><span>new post</span></div>
+<div style="display:flex;align-items:center;gap:24px;font-size:13px"><span style="color:#a39d8f">saved 12s ago</span><span>log out</span></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 320px">
+<div style="padding:32px 40px 40px;display:flex;flex-direction:column;gap:22px;border-right:1px solid #1d1b17">
+<div style="border:1px dashed #1d1b17;padding:28px;display:grid;grid-template-columns:120px minmax(0,1fr);gap:24px;align-items:center;background:#efece4">
+<div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,#e6e2d8 0 6px,#f6f4ee 6px 12px);display:flex;align-items:center;justify-content:center;font-size:10px;color:#8a8476;text-align:center">+ cover<br>optional</div>
+<div style="display:flex;flex-direction:column;gap:10px"><span style="font-size:20px;font-weight:500;letter-spacing:-.03em">your next release starts here.</span><span style="font-size:12px;color:#6b665c">drop audio up to 100 mb · wav, flac, mp3</span>
+<div style="display:flex;gap:10px;font-size:12px"><span style="background:#1d1b17;color:#f6f4ee;padding:8px 14px">choose audio</span><span style="border:1px solid #1d1b17;padding:7px 14px">add cover</span></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:12px"><div style="display:flex;justify-content:space-between"><span>uploading low-tide-again.wav</span><span style="color:#6b665c">68% · 41 / 60 mb · <u>cancel</u></span></div><div style="height:4px;background:#d8d3c6"><div style="width:68%;height:4px;background:#c4553f"></div></div></div>
+<div style="display:grid;grid-template-columns:2fr 1fr;gap:16px">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:#6b665c">title<span style="border-bottom:1px solid #1d1b17;padding:8px 0;font-size:20px;color:#1d1b17;font-weight:500">low tide, again</span></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:#6b665c">artist<span style="border-bottom:1px solid #1d1b17;padding:8px 0;font-size:20px;color:#1d1b17">sanctum</span></label></div>
+<div style="border:1px solid #1d1b17">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1d1b17;font-size:12px"><div style="display:flex;gap:16px"><span style="font-weight:600">write</span><span style="color:#6b665c">preview</span></div><span style="color:#8a8476;font-size:11px">## heading · &gt; quote · - list · **bold** · *italic*</span></div>
+<div style="padding:16px;font-size:13px;line-height:1.8;min-height:160px;color:#33302a">recorded in one take on a borrowed upright, late, with the window open.<br><br><span style="color:#c4553f">##</span> what changed<br>the bridge from the september sketch is gone.<br><br><span style="color:#c4553f">&gt;</span> play it quiet. it gets better quiet.<span style="background:#1d1b17;color:#1d1b17">_</span></div></div>
+<a href="#" style="font-size:12px;color:#8a8476">delete this post</a></div>
+<div style="padding:28px 24px;display:flex;flex-direction:column;gap:24px;background:#efece4">
+<div style="display:flex;flex-direction:column;gap:10px"><span style="font-size:11px;color:#6b665c">publish</span>
+<sc-for list="{{ modes }}" as="m" hint-placeholder-count="3"><button onClick="{{ m.pick }}" style="font-family:'IBM Plex Mono';font-size:13px;text-align:left;padding:10px 12px;cursor:pointer;border:1px solid {{ m.bd }};background:{{ m.bg }};color:#1d1b17">{{ m.dot }} {{ m.label }}</button></sc-for>
+<sc-if value="{{ isSchedule }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;padding:10px 12px;border:1px dashed #1d1b17">goes live · nov 21, 09:00 utc</div></sc-if>
+<span style="background:#c4553f;color:#fff;padding:12px;text-align:center;font-size:13px;font-weight:500">{{ publishLabel }}</span></div>
+<div style="border-top:1px solid #1d1b17;padding-top:20px;display:flex;flex-direction:column;gap:12px">
+<span style="font-size:13px;font-weight:600">✎ writing assistant</span>
+<span style="font-size:11px;line-height:1.6;color:#6b665c">draft from an idea, using published posts for tone. review the text before publishing.</span>
+<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px"><span style="border:1px solid #c9c3b5;padding:5px 8px">draft an idea</span><span style="border:1px solid #c9c3b5;padding:5px 8px">check current text</span><span style="border:1px solid #c9c3b5;padding:5px 8px">recent drafts</span></div>
+<div style="display:flex;border:1px solid #1d1b17;background:#f6f4ee"><span style="flex:1;padding:10px;font-size:12px;color:#8a8476">what would you like to write?</span><span style="padding:10px 12px;background:#1d1b17;color:#f6f4ee">↑</span></div></div></div></div></div>
+
+<div class="dv-cap">07 · tip jar · choose → confirm → thanks</div>
+<div class="dv-card" style="background:#d9d6cd;font-family:'IBM Plex Mono',monospace;color:#1d1b17">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding:40px">
+<div style="background:#f6f4ee;border:1px solid #1d1b17;padding:28px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;justify-content:space-between;font-size:11px;color:#6b665c"><span>tip jar · 1/3</span><span>✕</span></div>
+<h3 style="font-size:24px;font-weight:500;letter-spacing:-.04em;margin:0">keep the music going</h3>
+<p style="font-size:13px;line-height:1.65;margin:0;color:#4a463e">sanctum is free to explore. if something here moved you, you can put a coin in the jar.</p>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+<sc-for list="{{ amounts }}" as="a" hint-placeholder-count="3"><button onClick="{{ a.pick }}" style="font-family:'IBM Plex Mono';font-weight:500;font-size:18px;padding:18px 0;border:1px solid #1d1b17;background:{{ a.bg }};color:{{ a.fg }};cursor:pointer">{{ a.label }}</button></sc-for></div>
+<p style="font-size:11px;line-height:1.6;color:#6b665c;margin:0">one-time. not a subscription, not a membership — nothing changes about what you can read.</p>
+<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span style="color:#6b665c">maybe another day</span><span style="background:#1d1b17;color:#f6f4ee;padding:10px 14px">tip {{ amountLabel }} →</span></div></div>
+<div style="background:#f6f4ee;border:1px solid #1d1b17;padding:28px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;justify-content:space-between;font-size:11px;color:#6b665c"><span>tip jar · 2/3</span><span>✕</span></div>
+<h3 style="font-size:24px;font-weight:500;letter-spacing:-.04em;margin:0">confirm your tip</h3>
+<div style="border-top:1px solid #1d1b17;border-bottom:1px solid #1d1b17;padding:18px 0;display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:12px">tip to sanctum · <u>change</u></span><span style="font-size:40px;font-weight:500;letter-spacing:-.04em">{{ amountLabel }}</span></div>
+<p style="font-size:11px;line-height:1.6;color:#6b665c;margin:0">charged once, today. you'll finish on stripe's secure page — your card details never reach this site.</p>
+<span style="background:#c4553f;color:#fff;padding:12px 16px;text-align:center;font-size:13px;margin-top:auto">continue to checkout ↗</span></div>
+<div style="background:#1d1b17;color:#f6f4ee;padding:28px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;justify-content:space-between;font-size:11px;color:#a39d8f"><span>tip jar · 3/3</span><span>✕</span></div>
+<div style="font-size:40px;color:#e06a50">♪</div>
+<h3 style="font-size:24px;font-weight:500;letter-spacing:-.04em;margin:0">thank you, truly.</h3>
+<p style="font-size:13px;line-height:1.65;margin:0;color:#cfc9bb">a receipt is on its way. nothing else will be charged.</p>
+<span style="border:1px solid #f6f4ee;padding:12px 16px;text-align:center;font-size:13px;margin-top:auto">◖)) back to listening</span></div></div></div>
+</div></div>
+
+<div class="dv-opt" id="1b"><div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Listening room — dark, cover-led, player as hero</div>
+<div style="width:1180px;display:flex;flex-direction:column">
+
+<div class="dv-cap" style="margin-top:4px">01 · discover + now playing + next up</div>
+<div class="dv-card" style="background:#121110;color:#ebe7de;font-family:'IBM Plex Mono',monospace;border-color:#000">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:22px 36px">
+<a href="#" style="font-weight:600;font-size:14px">▥ sanctum</a>
+<nav style="display:flex;gap:2px;font-size:12px;background:#1e1c1a;padding:3px"><a href="#" style="background:#ebe7de;color:#121110;padding:7px 14px">discover</a><a href="#" style="padding:7px 14px">tracks</a><a href="#" style="padding:7px 14px">archive</a></nav>
+<div style="display:flex;gap:18px;align-items:center;font-size:12px"><span>⌕</span><a href="#" style="color:#e88a72">tip</a><span style="color:#8f897d">↑ upload</span></div></div>
+<div style="display:grid;grid-template-columns:420px minmax(0,1fr);gap:44px;padding:16px 36px 40px;align-items:end">
+<div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,#232120 0 10px,#1a1918 10px 20px);display:flex;align-items:center;justify-content:center;font-size:11px;color:#6f6a60">cover art · now playing</div>
+<div style="display:flex;flex-direction:column;gap:22px;padding-bottom:6px">
+<span style="font-size:11px;letter-spacing:.14em;color:#e88a72">● NOW PLAYING · № 24</span>
+<h1 style="font-weight:500;font-size:64px;line-height:.98;letter-spacing:-.06em;margin:0">low tide,<br>again</h1>
+<p style="font-size:14px;line-height:1.65;color:#a39d90;margin:0;max-width:440px">recorded in one take on a borrowed upright. tape hiss left in on purpose.</p>
+<div style="display:flex;align-items:center;gap:20px">
+<button onClick="{{ togglePlay }}" style="width:64px;height:64px;border:0;background:#c4553f;color:#fff;font-size:20px;cursor:pointer;flex:none">{{ playLabel }}</button>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;max-width:460px"><div style="display:flex;align-items:flex-end;gap:3px;height:40px"><sc-for list="{{ wave }}" as="w" hint-placeholder-count="64"><div style="flex:1;background:{{ w.c }};height:{{ w.h }}%"></div></sc-for></div><div style="display:flex;justify-content:space-between;font-size:11px;color:#7d776c"><span>1:18</span><span>3:42</span></div></div></div>
+<div style="display:flex;gap:10px;font-size:12px;color:#a39d90"><span style="border:1px solid #2e2b28;padding:6px 10px">♥ 41</span><span style="border:1px solid #2e2b28;padding:6px 10px">✦ 12</span><span style="border:1px solid #2e2b28;padding:6px 10px">read the notes →</span></div></div></div>
+<div style="padding:0 36px 36px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px;border-top:1px solid #2a2724;padding-top:22px"><h2 style="font-weight:500;font-size:14px;margin:0">☷ next up</h2><a href="#" style="font-size:12px;color:#8f897d">all tracks →</a></div>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px">
+<sc-for list="{{ tracks6 }}" as="t" hint-placeholder-count="6">
+<div style="display:flex;flex-direction:column;gap:10px"><div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,#232120 0 6px,#1a1918 6px 12px);display:flex;align-items:flex-end;padding:8px;box-sizing:border-box;font-size:10px;color:#6f6a60">{{ t.n }}</div><div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:13px;font-weight:500">{{ t.title }}</span><span style="font-size:11px;color:#7d776c">{{ t.len }} · {{ t.tag }}</span></div></div>
+</sc-for></div></div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 36px;background:#1a1918;border-top:1px solid #2a2724;font-size:12px">
+<span style="color:#a39d90">free to explore. if something moved you, put a coin in the jar.</span>
+<div style="display:flex;gap:6px"><span style="border:1px solid #3a3632;padding:7px 14px">$1</span><span style="background:#c4553f;color:#fff;padding:7px 14px">$3</span><span style="border:1px solid #3a3632;padding:7px 14px">$5</span></div></div></div>
+
+<div class="dv-cap">02 · tracks</div>
+<div class="dv-card" style="background:#121110;color:#ebe7de;font-family:'IBM Plex Mono',monospace;border-color:#000">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:22px 36px">
+<a href="#" style="font-weight:600;font-size:14px">▥ sanctum</a>
+<nav style="display:flex;gap:2px;font-size:12px;background:#1e1c1a;padding:3px"><a href="#" style="padding:7px 14px">discover</a><a href="#" style="background:#ebe7de;color:#121110;padding:7px 14px">tracks</a><a href="#" style="padding:7px 14px">archive</a></nav>
+<div style="display:flex;gap:18px;align-items:center;font-size:12px"><span>⌕</span><a href="#" style="color:#e88a72">tip</a><span style="color:#8f897d">↑ upload</span></div></div>
+<div style="padding:24px 36px 40px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 20px">
+<sc-for list="{{ tracks }}" as="t" hint-placeholder-count="8">
+<div style="display:flex;flex-direction:column;gap:12px"><div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,#232120 0 8px,#1a1918 8px 16px);display:flex;align-items:center;justify-content:center;font-size:10px;color:#6f6a60;outline:{{ t.outline }}">cover</div><div style="display:flex;justify-content:space-between;gap:8px"><div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:500">{{ t.title }}</span><span style="font-size:11px;color:#7d776c">{{ t.date }} · {{ t.tag }}</span></div><span style="font-size:11px;color:#a39d90">{{ t.len }}</span></div></div>
+</sc-for></div>
+<div style="display:grid;grid-template-columns:260px minmax(0,1fr) 160px;align-items:center;gap:24px;padding:14px 36px;background:#1a1918;border-top:1px solid #2a2724;font-size:12px">
+<div style="display:flex;align-items:center;gap:12px"><div style="width:36px;height:36px;background:#c4553f"></div><span>low tide, again</span></div>
+<div style="display:flex;align-items:center;gap:16px"><span>◀▏</span><button onClick="{{ togglePlay }}" style="background:none;border:0;color:inherit;font-size:14px;cursor:pointer">{{ playLabel }}</button><span>▏▶</span><div style="flex:1;height:2px;background:#3a3632"><div style="width:35%;height:2px;background:#e88a72"></div></div></div>
+<div style="display:flex;justify-content:flex-end;gap:18px"><span>◖))</span><span>☷</span></div></div></div>
+
+<div class="dv-cap">03 · admin · new post / upload</div>
+<div class="dv-card" style="background:#121110;color:#ebe7de;font-family:'IBM Plex Mono',monospace;border-color:#000">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:22px 36px;border-bottom:1px solid #2a2724">
+<div style="display:flex;gap:14px;font-size:13px"><span style="font-weight:600">▥ sanctum</span><span style="color:#6f6a60">/ posts / new</span></div>
+<div style="display:flex;gap:10px;font-size:12px"><span style="border:1px solid #3a3632;padding:7px 14px">save draft</span><span style="background:#c4553f;color:#fff;padding:7px 14px">publish now</span></div></div>
+<div style="display:grid;grid-template-columns:360px minmax(0,1fr);gap:40px;padding:36px">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="aspect-ratio:1;border:1px dashed #4a4540;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:12px;color:#8f897d;text-align:center"><span style="font-size:28px;color:#e88a72">↑</span><span style="color:#ebe7de;font-size:15px">your next release starts here.</span><span>drop audio up to 100 mb<br>cover art optional</span></div>
+<div style="display:flex;gap:8px;font-size:12px"><span style="flex:1;text-align:center;background:#ebe7de;color:#121110;padding:9px">choose audio</span><span style="flex:1;text-align:center;border:1px solid #3a3632;padding:9px">add cover</span></div></div>
+<div style="display:flex;flex-direction:column;gap:20px">
+<span style="border-bottom:1px solid #3a3632;padding:6px 0 12px;font-size:36px;font-weight:500;letter-spacing:-.05em">untitled<span style="color:#e88a72">_</span></span>
+<span style="font-size:12px;color:#7d776c">artist · sanctum</span>
+<div style="background:#1a1918;padding:18px;font-size:13px;line-height:1.8;color:#a39d90;min-height:150px">start with what it felt like to make it…</div>
+<div style="background:#1e1c1a;border-left:2px solid #c4553f;padding:16px;display:flex;flex-direction:column;gap:10px"><span style="font-size:12px;font-weight:600">✎ writing assistant</span><span style="font-size:11px;color:#8f897d;line-height:1.6">drafts in your tone from published posts. always review before publishing.</span><div style="display:flex;gap:8px;font-size:11px"><span style="border:1px solid #3a3632;padding:5px 8px">draft an idea</span><span style="border:1px solid #3a3632;padding:5px 8px">check current text</span></div></div></div></div></div>
+
+<div class="dv-cap">04 · admin · stats</div>
+<div class="dv-card" style="background:#121110;color:#ebe7de;font-family:'IBM Plex Mono',monospace;border-color:#000;padding:36px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:28px"><div><span style="font-size:11px;color:#7d776c">admin / stats</span><h1 style="font-weight:500;font-size:40px;letter-spacing:-.05em;margin:6px 0 0">{{ totalViews }} plays</h1></div>
+<div style="display:flex;gap:2px;background:#1e1c1a;padding:3px"><sc-for list="{{ rangesDark }}" as="r" hint-placeholder-count="3"><button onClick="{{ r.pick }}" style="font-family:'IBM Plex Mono';font-size:12px;border:0;padding:7px 12px;cursor:pointer;background:{{ r.bg }};color:{{ r.fg }}">{{ r.label }}</button></sc-for></div></div>
+<div style="display:flex;align-items:flex-end;gap:4px;height:180px;border-bottom:1px solid #2a2724"><sc-for list="{{ barsDark }}" as="b" hint-placeholder-count="30"><div style="flex:1;height:{{ b.h }}%;background:{{ b.c }}"></div></sc-for></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:28px">
+<sc-for list="{{ posts3 }}" as="p" hint-placeholder-count="3"><div style="background:#1a1918;padding:16px;display:flex;gap:14px;align-items:center"><div style="width:48px;height:48px;background:repeating-linear-gradient(135deg,#2a2724 0 5px,#1e1c1a 5px 10px);flex:none"></div><div style="display:flex;flex-direction:column;gap:4px;font-size:12px"><span style="font-size:13px;font-weight:500">{{ p.title }}</span><span style="color:#8f897d">{{ p.views }} views · {{ p.reacts }} ♥</span></div></div></sc-for></div></div>
+</div></div>
+
+<div class="dv-opt" id="1c"><div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Shrine — one release at a time, centered, numbered</div>
+<div style="width:1180px;display:flex;flex-direction:column">
+
+<div class="dv-cap" style="margin-top:4px">01 · discover (the current release is the whole page)</div>
+<div class="dv-card" style="background:#ebe8e1;color:#22201c;font-family:'IBM Plex Mono',monospace">
+<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:24px 40px;font-size:12px">
+<nav style="display:flex;gap:22px"><a href="#">discover</a><a href="#">tracks</a><a href="#">archive</a></nav>
+<a href="#" style="font-size:15px;font-weight:600;letter-spacing:.3em">S A N C T U M</a>
+<div style="display:flex;justify-content:flex-end;gap:20px"><span>⌕</span><a href="#" style="color:#c4553f">tip</a></div></div>
+<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:36px 40px 56px;gap:26px">
+<div style="display:flex;align-items:center;gap:20px;font-size:12px;color:#6e695f"><span>← № 23</span><span style="color:#c4553f;letter-spacing:.2em">— № 24 —</span><span style="opacity:.4">№ 25 →</span></div>
+<div style="width:340px;aspect-ratio:1;border-radius:50%;background:repeating-linear-gradient(135deg,#d6d1c5 0 8px,#e0dcd2 8px 16px);display:flex;align-items:center;justify-content:center;font-size:11px;color:#8a8476;box-shadow:0 0 0 14px #ebe8e1,0 0 0 15px #c4553f">cover art</div>
+<h1 style="font-weight:500;font-size:48px;letter-spacing:-.05em;margin:0">low tide, again</h1>
+<p style="font-size:14px;line-height:1.7;max-width:480px;margin:0;color:#4a463e;text-wrap:pretty">recorded in one take on a borrowed upright. tape hiss left in on purpose.</p>
+<div style="display:flex;align-items:center;gap:32px;font-size:13px"><span>◀▏</span><button onClick="{{ togglePlay }}" style="width:60px;height:60px;border-radius:50%;border:0;background:#c4553f;color:#fff;font-size:16px;cursor:pointer">{{ playLabel }}</button><span>▏▶</span></div>
+<div style="display:flex;align-items:center;gap:14px;width:480px;font-size:11px;color:#6e695f"><span>1:18</span><div style="flex:1;height:1px;background:#bfb9ab;position:relative"><div style="position:absolute;left:0;top:0;width:35%;height:1px;background:#22201c"></div><div style="position:absolute;left:35%;top:-4px;width:9px;height:9px;border-radius:50%;background:#22201c"></div></div><span>3:42</span></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #c9c3b5">
+<div style="padding:28px 40px;border-right:1px solid #c9c3b5">
+<h2 style="font-size:11px;letter-spacing:.2em;margin:0 0 12px;color:#6e695f;font-weight:500">EARLIER</h2>
+<sc-for list="{{ tracksHalf }}" as="t" hint-placeholder-count="4">
+<div style="display:flex;align-items:baseline;gap:12px;padding:8px 0;font-size:14px"><span style="color:#8a8476;width:28px">{{ t.n }}</span><span>{{ t.title }}</span><span style="flex:1;border-bottom:1px dotted #a8a296"></span><span style="font-size:12px">{{ t.len }}</span></div>
+</sc-for></div>
+<div style="padding:28px 40px;display:flex;flex-direction:column;justify-content:space-between;gap:20px">
+<div><h2 style="font-size:11px;letter-spacing:.2em;margin:0 0 12px;color:#6e695f;font-weight:500">KEEP THE MUSIC GOING</h2><p style="font-size:14px;line-height:1.7;margin:0;text-wrap:pretty">sanctum is free to explore. if something here moved you, you can put a coin in the jar.</p></div>
+<div style="display:flex;gap:10px;font-size:13px;align-items:center"><span style="border:1px solid #22201c;padding:10px 18px">$1</span><span style="border:1px solid #22201c;padding:10px 18px">$3</span><span style="border:1px solid #22201c;padding:10px 18px">$5</span><span style="color:#6e695f;font-size:11px">one-time</span></div></div></div></div>
+
+<div class="dv-cap">02 · archive as a liturgical index</div>
+<div class="dv-card" style="background:#ebe8e1;color:#22201c;font-family:'IBM Plex Mono',monospace;padding:56px 40px">
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:40px"><span style="font-size:11px;letter-spacing:.2em;color:#c4553f">ARCHIVE</span><h1 style="font-weight:500;font-size:36px;letter-spacing:-.04em;margin:0">everything, in order</h1></div>
+<div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:32px">
+<sc-for list="{{ archive }}" as="m" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:4px"><div style="text-align:center;font-size:11px;letter-spacing:.2em;color:#6e695f;padding-bottom:8px">— {{ m.month }} —</div>
+<sc-for list="{{ m.items }}" as="i" hint-placeholder-count="3">
+<div style="display:flex;align-items:baseline;gap:12px;padding:7px 0;font-size:14px"><span style="color:#8a8476;width:32px">{{ i.day }}</span><span>{{ i.title }}</span><span style="flex:1;border-bottom:1px dotted #a8a296"></span><span style="font-size:11px;color:#6e695f">{{ i.kind }}</span></div>
+</sc-for></div>
+</sc-for></div></div>
+
+<div class="dv-cap">03 · tip jar · single sheet</div>
+<div class="dv-card" style="background:#d8d4cb;font-family:'IBM Plex Mono',monospace;color:#22201c;padding:56px;display:flex;justify-content:center">
+<div style="width:440px;background:#ebe8e1;padding:40px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:20px;box-shadow:0 20px 60px rgba(0,0,0,.12)">
+<span style="font-size:24px;color:#c4553f">◖</span>
+<h3 style="font-size:24px;font-weight:500;letter-spacing:-.04em;margin:0">keep the music going</h3>
+<p style="font-size:13px;line-height:1.7;margin:0;color:#4a463e">free to explore. if something here moved you, put a coin in the jar.</p>
+<div style="display:flex;gap:10px">
+<sc-for list="{{ amountsRound }}" as="a" hint-placeholder-count="3"><button onClick="{{ a.pick }}" style="font-family:'IBM Plex Mono';font-weight:500;font-size:17px;width:72px;height:72px;border-radius:50%;border:1px solid #22201c;background:{{ a.bg }};color:{{ a.fg }};cursor:pointer">{{ a.label }}</button></sc-for></div>
+<span style="background:#22201c;color:#ebe8e1;padding:12px 20px;font-size:13px;width:100%;box-sizing:border-box">continue to checkout · {{ amountLabel }} ↗</span>
+<p style="font-size:11px;line-height:1.6;color:#6e695f;margin:0">one-time, charged today. finish on stripe — card details never reach this site.</p>
+<span style="font-size:12px;color:#6e695f;text-decoration:underline;text-underline-offset:3px">maybe another day</span></div></div>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "build all 8 screens in <a class="dv-oid" href="#1b">1b</a>" · "<a class="dv-oid" href="#1a">1a</a> layout with <a class="dv-oid" href="#1c">1c</a>'s centered discover" · "make it interactive — real player + queue"</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { playing: false, range: 30, amount: 3, mode: 'now' };
+  renderVals() {
+    const s = this.state;
+    const T = [
+      ['low tide, again','finished','nov 14','3:42','1.2k'],['field recording #7','sketch','nov 02','1:58','412'],['the long way home','finished','oct 21','4:15','2.4k'],
+      ['upright, 2am','sketch','oct 09','2:31','688'],['salt & static','finished','sep 26','3:57','1.9k'],['september sketch','sketch','sep 12','2:04','530'],
+      ['live at the annex','live','aug 30','6:12','871'],['quiet hours','finished','aug 15','3:20','1.5k']];
+    const tracks = T.map((t,i)=>({n:String(24-i).padStart(2,'0'),title:t[0],tag:t[1],date:t[2]+', 2026',len:t[3],plays:t[4],
+      marker:i===0?(s.playing?'▮▮':'▶'):String(24-i).padStart(2,'0'),numColor:i===0?'#c4553f':'#8a8476',rowBg:i===0?'#efe9e0':'transparent',outline:i===0?'2px solid #c4553f':'none'}));
+    const wave = Array.from({length:64},(_,i)=>({h:20+Math.round(Math.abs(Math.sin(i*0.7)*55+Math.sin(i*0.23)*25)),c:i<22?'#e88a72':'#3a3632'}));
+    const nb=s.range>30?45:s.range;
+    const mkBars=(dark)=>Array.from({length:nb},(_,i)=>({h:18+Math.round(Math.abs(Math.sin(i*0.9+s.range)*50+Math.sin(i*0.31)*30)),c:i===nb-1?'#c4553f':(dark?'#3a3632':'#1d1b17')}));
+    const mkRanges=(dark)=>[7,30,90].map(r=>({label:'last '+r+' days',pick:()=>this.setState({range:r}),bg:s.range===r?(dark?'#ebe7de':'#1d1b17'):'transparent',fg:s.range===r?(dark?'#121110':'#f6f4ee'):(dark?'#ebe7de':'#1d1b17')}));
+    const mult=s.range/30;
+    const posts=[['low tide, again','published',842,63],['the long way home','published',611,48],['salt & static','published',402,31],['untitled (winter)','draft','—','—'],['open studio, dec','scheduled','—','—']]
+      .map(p=>({title:p[0],status:p[1],sc:p[1]==='published'?'#5a7a5c':p[1]==='draft'?'#8a8476':'#c4553f',views:typeof p[2]==='number'?Math.round(p[2]*mult):p[2],reacts:typeof p[3]==='number'?Math.round(p[3]*mult):p[3]}));
+    const amt=(round)=>[1,3,5].map(a=>({label:'$'+a,pick:()=>this.setState({amount:a}),bg:s.amount===a?(round?'#c4553f':'#1d1b17'):'transparent',fg:s.amount===a?'#fff':'#1d1b17'}));
+    const M={now:'publish now',draft:'save as draft',schedule:'schedule'};
+    return {
+      playLabel: s.playing?'▮▮':'▶', togglePlay:()=>this.setState({playing:!s.playing}),
+      tracks, tracks6:tracks.slice(0,6), tracksHalf:tracks.slice(1,5),
+      queue:tracks.slice(1,6), wave,
+      archive:[{month:'nov 2026',items:[{day:'14',title:'low tide, again',kind:'track',len:'3:42'},{day:'06',title:'on finishing things',kind:'post',len:'—'},{day:'02',title:'field recording #7',kind:'track',len:'1:58'}]},
+        {month:'oct 2026',items:[{day:'21',title:'the long way home',kind:'track',len:'4:15'},{day:'09',title:'upright, 2am',kind:'track',len:'2:31'}]},
+        {month:'sep 2026',items:[{day:'26',title:'salt & static',kind:'track',len:'3:57'},{day:'18',title:'a note on the tip jar',kind:'post',len:'—'},{day:'12',title:'september sketch',kind:'track',len:'2:04'}]}],
+      ranges:mkRanges(false), rangesDark:mkRanges(true), bars:mkBars(false), barsDark:mkBars(true),
+      rangeStart:s.range+' days ago',
+      kpis:[{label:'views',value:Math.round(2140*mult).toLocaleString(),delta:'↑ 18% vs prior'},{label:'reactions',value:Math.round(172*mult),delta:'↑ 6% vs prior'},{label:'tips',value:'$'+Math.round(36*mult),delta:Math.round(9*mult)+' coins in the jar'}],
+      totalViews:Math.round(2140*mult).toLocaleString(),
+      posts, posts3:posts.slice(0,3),
+      amounts:amt(false), amountsRound:amt(true), amountLabel:'$'+s.amount,
+      modes:Object.keys(M).map(k=>({label:M[k],pick:()=>this.setState({mode:k}),dot:s.mode===k?'●':'○',bg:s.mode===k?'#f6f4ee':'transparent',bd:s.mode===k?'#1d1b17':'#c9c3b5'})),
+      isSchedule:s.mode==='schedule', publishLabel:s.mode==='now'?'publish →':s.mode==='draft'?'save draft':'schedule →'
+    };
+  }
+}
+</script>
+</body>
+</html>

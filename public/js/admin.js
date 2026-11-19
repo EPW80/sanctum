@@ -61,12 +61,14 @@ export function showAdminLogin() {
   hideCompose();
   clearStats();
   $("form-admin-login").classList.remove("hidden");
+  document.querySelector(".admin-sections").classList.add("hidden");
   $("admin-panel").classList.add("hidden");
   $("btn-admin-logout").classList.add("hidden");
 }
 
 export async function showAdminPanel() {
   $("form-admin-login").classList.add("hidden");
+  document.querySelector(".admin-sections").classList.remove("hidden");
   $("admin-panel").classList.remove("hidden");
   $("btn-admin-logout").classList.remove("hidden");
   clearStats();
@@ -111,6 +113,7 @@ function renderAdmin() {
   ).join("");
 
   const shown = adminFilter === "all" ? rows : rows.filter((r) => r.st === adminFilter);
+  shown.sort((a,b) => ($("admin-sort").value === "oldest" ? 1 : -1) * (new Date(a.p.createdAt) - new Date(b.p.createdAt)));
   const el = $("admin-post-list");
   if (loadFailed && !adminPosts.length) {
     el.innerHTML = `<div class="empty-msg admin-empty" role="status">could not load posts</div>
@@ -122,7 +125,7 @@ function renderAdmin() {
     el.innerHTML = `<div class="empty-msg admin-empty">${adminPosts.length ? "nothing here" : "no posts yet"}</div>`;
     return;
   }
-  el.innerHTML = shown.map(rowHtml).join("");
+  el.innerHTML = `<table class="admin-table"><thead><tr><th scope="col">title</th><th scope="col">status</th><th scope="col" class="admin-count">views</th><th scope="col" class="admin-count">reactions</th><th scope="col"><span class="sr-only">actions</span></th></tr></thead><tbody>${shown.map(rowHtml).join("")}</tbody></table>`;
 }
 
 function rowHtml({ p, st }) {
@@ -134,17 +137,17 @@ function rowHtml({ p, st }) {
         : formatDate(p.createdAt);
   const id = escAttr(p.postId);
   return `
-  <div class="admin-row">
-    <span class="status-dot is-${st}" title="${st}"><span class="sr-only">${st}</span></span>
+  <tr class="admin-row"><td>
     <button type="button" class="admin-row-main" data-action="edit" data-postid="${id}">
       <span class="admin-row-title">${escHtml(p.title)}</span>
       <span class="admin-row-meta">${escHtml(p.category)} · ${escHtml(when)}</span>
-    </button>
-    <div class="admin-row-actions">
-      <button type="button" class="ghost-btn" data-action="edit" data-postid="${id}">edit</button>
+    </button></td>
+    <td><span class="admin-status is-${st}">${st}</span></td><td class="admin-count">${Number(p.viewCount || 0)}</td><td class="admin-count">${Object.values(p.reactions || {}).reduce((n,v) => n + Number(v || 0), 0)}</td>
+    <td class="admin-row-actions">
+      <button type="button" class="ghost-btn" data-action="edit" data-postid="${id}">edit →</button>
       <button type="button" class="ghost-btn ghost-btn-danger" data-action="delete" data-postid="${id}">delete</button>
-    </div>
-  </div>`;
+    </td>
+  </tr>`;
 }
 
 export function initAdmin() {
@@ -158,6 +161,8 @@ export function initAdmin() {
     void showStats();
   }));
   initCompose(loadAdminPosts, showListError);
+  $("admin-sort").addEventListener("change", renderAdmin);
+  $("btn-new-post").addEventListener("click", () => leaveCompose(() => { clearStats(); showCompose(); }));
   $("btn-admin-logout").addEventListener("click", adminLogout);
   $("form-admin-login").addEventListener("submit", adminAuth);
   $("admin-token-input").addEventListener("input", () => showLoginError(false));

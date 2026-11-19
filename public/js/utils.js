@@ -20,6 +20,7 @@ export const formatDate = (ts) =>
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 export const formatDateTime = (ts) =>
   new Date(ts).toLocaleString("en-US", {
@@ -104,12 +105,12 @@ export function groupByMonth(posts) {
   for (const p of posts || []) {
     const d = new Date(p && p.createdAt);
     if (isNaN(d.getTime())) continue;
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const key = `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
     let g = byKey.get(key);
     if (!g) {
       g = {
         month: d
-          .toLocaleDateString("en-US", { month: "long", year: "numeric" })
+          .toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
           .toLowerCase(),
         posts: [],
       };

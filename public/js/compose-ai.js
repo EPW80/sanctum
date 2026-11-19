@@ -19,7 +19,7 @@ function buttons() {
 export function resetAssistant(id = null) {
   version++; runId = id; busy = false;
   $("compose-ai").classList.toggle("hidden", !AI_ENABLED && !id);
-  $("compose-ai").open = !!id;
+  $("compose-ai").open = AI_ENABLED || !!id;
   $("ai-status").textContent = id ? "AI-assisted post. Check any text edits before publishing." : "";
   $("ai-result").replaceChildren(); $("ai-runs").replaceChildren(); $("ai-prompt").value = "";
   buttons();

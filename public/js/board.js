@@ -6,20 +6,18 @@ import { boardHash } from "./board-params.js";
 import {
   escHtml,
   escAttr,
-  excerpt,
+  clockTime,
   groupByMonth,
-  mediaTypeHtml,
-  readingTime,
 } from "./utils.js";
-import { stripMarkdown } from "./markdown.js";
+import { tracksForPost } from "./music-data.js";
 
 // === Board ===
 let requestVersion = 0;
 let loadingFirstPage = false;
 
 // Tabs row: "all" plus one per category, each followed by its post count from
-// GET /api/counts. When counts haven't loaded (or the endpoint failed) the tabs
-// still render, just without numbers.
+// public catalog facets, with /api/counts as a fallback. When totals are
+// unavailable the tabs still render, just without numbers.
 function renderCategoryNav() {
   const nav = document.getElementById("cat-nav");
   const tab = (cat, label) => {
@@ -29,16 +27,8 @@ function renderCategoryNav() {
     </button>`;
   };
   nav.innerHTML = tab(null, "all") + CATEGORIES.map((c) => tab(c, c)).join("");
-}
-
-async function fetchCounts() {
-  try {
-    const data = await api("GET", "/counts");
-    state.counts = data.counts || null;
-  } catch (err) {
-    console.error("loadCounts:", err);
-    state.counts = null;
-  }
+  const years = state.summary?.years || [];
+  document.getElementById("archive-years").innerHTML = `<a class="${!state.year ? "active" : ""}" href="${escAttr(boardHash(state.q, state.category, state.tag))}" ${!state.year ? 'aria-current="true"' : ""}>${!state.year ? "●" : "○"} all years</a>` + years.map((r) => `<a class="${state.year === String(r.year) ? "active" : ""}" href="${escAttr(boardHash(state.q, state.category, state.tag, r.year))}" ${state.year === String(r.year) ? 'aria-current="true"' : ""}>${state.year === String(r.year) ? "●" : "○"} ${r.year} · ${r.count}</a>`).join("");
 }
 
 // "#tag ✕" pill at the right end of the search row. It sits there — not above
@@ -46,12 +36,12 @@ async function fetchCounts() {
 function renderTagFilter() {
   const el = document.getElementById("tag-filter");
   el.innerHTML = state.tag
-    ? `<a class="tag-pill" href="${escAttr(boardHash(state.q, state.category, null))}" aria-label="Clear tag filter">#${escHtml(state.tag)} <span aria-hidden="true">✕</span></a>`
+    ? `<a class="tag-pill" href="${escAttr(boardHash(state.q, state.category, null, state.year))}" aria-label="Clear tag filter">#${escHtml(state.tag)} <span aria-hidden="true">✕</span></a>`
     : "";
 }
 
 function filterCat(cat) {
-  location.hash = boardHash(state.q, cat, state.tag);
+  location.hash = boardHash(state.q, cat, state.tag, state.year);
 }
 
 // Reset to the first page (category/search change, initial load).
@@ -91,17 +81,25 @@ async function fetchPosts(append, navigation) {
     if (state.category) params.set("category", state.category);
     if (state.tag) params.set("tag", state.tag);
     if (state.q) params.set("q", state.q);
+    if (state.year) params.set("year", state.year);
+    const summaryParams = params.toString();
     if (append && state.nextCursor)
       params.set("before", state.nextCursor);
     if (append && state.nextOffset)
       params.set("offset", String(state.nextOffset));
     const qs = params.toString() ? `?${params}` : "";
     // Tab counts refresh with each fresh list (in parallel); on "load more" they stay as-is.
-    const [data] = await Promise.all([
+    const [data, counts, summary] = await Promise.all([
       api("GET", `/posts${qs}`),
-      append ? null : fetchCounts(),
+      append ? null : api("GET", "/counts").catch(() => null),
+      append ? state.summary : api("GET", `/posts/summary?${summaryParams}`).catch(() => null),
     ]);
     if (version !== requestVersion || (navigation && !isCurrentNavigation(navigation))) return;
+    if (!Array.isArray(data.posts)) throw new Error("invalid post collection");
+    if (!append) {
+      state.counts = summary ? { ...summary.categories, all: Object.values(summary.categories).reduce((n,v) => n+v,0) } : counts?.counts || null;
+      state.summary = summary;
+    }
     loaded = true;
     const fresh = data.posts || [];
     focusAfter = append && fresh.length ? fresh[0].postId : null;
@@ -116,7 +114,8 @@ async function fetchPosts(append, navigation) {
       // Keep the last successful list visible while the request can be retried.
       if (!state.posts.length) state.hasMore = false;
     }
-    errEl.textContent = "could not load posts";
+    errEl.innerHTML = 'could not load posts. <button type="button" class="ghost-btn" id="board-retry">retry</button>';
+    document.getElementById("board-retry").onclick = () => fetchPosts(append, navigation);
     errEl.classList.remove("hidden");
   } finally {
     if (version === requestVersion) {
@@ -133,36 +132,10 @@ async function fetchPosts(append, navigation) {
   }
 }
 
-const monthDay = (ts) =>
-  new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
 function postRow(p) {
-  const text = excerpt(stripMarkdown(p.content || ""), 180);
-  const thumb = p.mediaThumbnail
-    ? mediaTypeHtml(p.mediaThumbnail.type, p.mediaThumbnail.url, "thumb")
-    : "";
-  const tagsHtml =
-    p.tags && p.tags.length
-      ? `<div class="card-tags">${p.tags
-          .slice(0, 4)
-          .map((t) => `<span class="card-tag">#${escHtml(t)}</span>`)
-          .join("")}</div>`
-      : "";
-  return `<a class="post-card" href="#/post/${escAttr(p.postId)}">
-    <div class="post-card-main">
-      <div class="post-meta">
-        <span class="cat-badge">${escHtml(p.category)}</span>
-        <span aria-hidden="true">·</span>
-        <span>${escHtml(monthDay(p.createdAt))}</span>
-        <span aria-hidden="true">·</span>
-        <span>${escHtml(readingTime(p.content || ""))}</span>
-      </div>
-      <div class="post-title">${escHtml(p.title)}</div>
-      <div class="post-excerpt">${escHtml(text)}</div>
-      ${tagsHtml}
-    </div>
-    ${thumb}
-  </a>`;
+  const audio = tracksForPost(p);
+  const day = String(new Date(p.createdAt).getUTCDate()).padStart(2,"0");
+  return `<a class="post-card" href="#/post/${escAttr(p.postId)}"><span class="archive-day">${day}</span><span class="post-title">${escHtml(p.title)}</span><span class="archive-kind">${audio.length ? "track" : "post"}</span><span class="archive-duration">${audio.length ? clockTime(audio[0].duration) : "—"}</span></a>`;
 }
 
 function renderPostList() {
@@ -178,9 +151,9 @@ function renderPostList() {
   const body = groups
     .map(
       (g) =>
-        `<div class="month-heading">${escHtml(g.month)}</div>${g.posts
+        `<section class="archive-month"><h2 class="month-heading">${escHtml(g.month)}</h2><div>${g.posts
           .map(postRow)
-          .join("")}`,
+          .join("")}</div></section>`,
     )
     .join("");
   const more = state.hasMore
@@ -205,7 +178,7 @@ export function initBoard(reroute) {
     const val = input.value.trim();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      const next = boardHash(val, state.category, state.tag);
+      const next = boardHash(val, state.category, state.tag, state.year);
       const current = location.hash || "#/";
       if (next === current) return;
       const replace = current === searchEntry;

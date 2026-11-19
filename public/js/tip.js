@@ -30,8 +30,23 @@ export const tip = (function () {
   let amount = null; // starts null, always — nothing is preselected
   let busy = false;
   let lastFocus = null;
+  let background = [], previousOverflow = "";
+  function blockBackground(blocked) {
+    if (blocked) {
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      background = [...document.querySelectorAll("main, .app-nav, .player-bar, #player-queue")].map((el) => ({ el, inert: el.inert }));
+      background.forEach(({el}) => { el.inert = true; });
+    } else {
+      document.body.style.overflow = previousOverflow;
+      background.forEach(({el,inert}) => { el.inert = inert; });
+      background = [];
+    }
+  }
 
   function render() {
+    sheet.classList.toggle("is-thanks", stage === "thanks");
+    sheet.querySelector(".tip-chip").textContent = `tip jar · ${{choose: 1, confirm: 2, thanks: 3}[stage]}/3`;
     Object.keys(stages).forEach((k) =>
       stages[k].classList.toggle("hidden", k !== stage),
     );
@@ -44,11 +59,11 @@ export const tip = (function () {
     });
     continueBtn.disabled = amount == null;
     continueBtn.textContent =
-      amount == null ? "Choose an amount" : "Continue";
+      amount == null ? "choose an amount" : `tip $${amount} →`;
     document.getElementById("tip-sum-amount").textContent =
       amount == null ? "" : "$" + amount;
     sendBtn.disabled = busy;
-    sendBtn.textContent = busy ? "Redirecting…" : "Continue to checkout";
+    sendBtn.textContent = busy ? "redirecting…" : "continue to checkout ↗";
   }
 
   function open(atStage, paidAmount) {
@@ -59,10 +74,10 @@ export const tip = (function () {
     if (stage === "thanks") {
       document.getElementById("tip-thanks-line").textContent =
         amount == null
-          ? "That goes straight to sanctum."
-          : `Your $${amount} goes to sanctum directly — only the card processor takes its cut.`;
+          ? "that goes straight to sanctum."
+          : `your $${amount} goes to sanctum directly — only the card processor takes its cut.`;
     }
-    lastFocus = document.activeElement;
+    if (overlay.classList.contains("hidden")) { lastFocus = document.activeElement; blockBackground(true); }
     overlay.classList.remove("hidden");
     render();
     sheet.focus();
@@ -70,6 +85,7 @@ export const tip = (function () {
 
   function close() {
     overlay.classList.add("hidden");
+    blockBackground(false);
     stage = "choose";
     amount = null;
     busy = false;
@@ -93,11 +109,13 @@ export const tip = (function () {
     if (amount != null) {
       stage = "confirm";
       render();
+      sendBtn.focus();
     }
   }
   function goChoose() {
     stage = "choose";
     render();
+    continueBtn.focus();
   } // amount retained
 
   async function submit() {
@@ -166,7 +184,9 @@ export const tip = (function () {
       if (!f.length) return;
       const first = f[0],
         last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (!f.includes(document.activeElement)) {
+        e.preventDefault(); (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {

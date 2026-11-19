@@ -12,11 +12,13 @@ export const setToken = (token) => {
 export function saveSession() {
   sessionStorage.setItem("sanctum_admin_token", adminToken);
   resetSessionTimer();
+  window.dispatchEvent(new Event("sanctum-session"));
 }
 export function clearSession() {
   clearTimeout(sessionTimer);
   adminToken = null;
   sessionStorage.removeItem("sanctum_admin_token");
+  window.dispatchEvent(new Event("sanctum-session"));
 }
 
 // === Session Timeout (30 min inactivity) ===

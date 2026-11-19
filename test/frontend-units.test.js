@@ -302,3 +302,23 @@ describe("hexToRgb", () => {
     for (const v of [undefined, "", "#fff", "rgb(1,2,3)"]) assert.deepEqual(utils.hexToRgb(v), { r: 255, g: 255, b: 255 });
   });
 });
+
+test('catalog params preserve year selection and reject malformed years', () => {
+  assert.deepEqual(params.parseCatalogParams('#/tracks?year=2025&sort=oldest'), {year:'2025',sort:'oldest'});
+  assert.deepEqual(params.parseCatalogParams('#/tracks?year=9999&sort=bogus'), {year:null,sort:'newest'});
+  assert.match(params.boardHash('rain', 'poem', null, '2025'), /year=2025/);
+});
+
+test('archive month groups use UTC at the year boundary', () => {
+  const groups = utils.groupByMonth([{createdAt:'2026-01-01T00:00:00Z'}, {createdAt:'2025-12-31T23:59:59Z'}]);
+  assert.deepEqual(groups.map((g) => g.month), ['january 2026','december 2025']);
+});
+
+test('90 day chart buckets conserve totals and the exact final day', async () => {
+  const {chartDays} = await load('stats-data.js');
+  const daily = Array.from({length:90}, (_,i) => ({date:String(i),pageviews:i}));
+  const bars = chartDays(daily);
+  assert.equal(bars.length,45); assert.equal(bars.at(-1).endDate,'89');
+  assert.equal(bars.reduce((n,d) => n+d.pageviews,0), daily.reduce((n,d) => n+d.pageviews,0));
+  assert.equal(chartDays(daily.slice(0,7)).length,7);
+});

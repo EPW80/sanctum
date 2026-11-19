@@ -2,16 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>sanctum</title>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title="sanctum"
-      href="/feed.xml"
-    />
-    <link rel="preload" href="/fonts/manrope/files/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="alternate" type="application/rss+xml" title="sanctum" href="/feed.xml" />
+    <link rel="preload" href="/fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/board.css" />
     <link rel="stylesheet" href="/css/post.css" />
@@ -19,314 +14,265 @@
     <link rel="stylesheet" href="/css/stats.css" />
     <link rel="stylesheet" href="/css/dialogs.css" />
     <link rel="stylesheet" href="/css/music.css" />
-    <link rel="modulepreload" href="/js/admin.js" />
-    <link rel="modulepreload" href="/js/analytics.js" />
-    <link rel="modulepreload" href="/js/analytics-state.js" />
-    <link rel="modulepreload" href="/js/api.js" />
-    <link rel="modulepreload" href="/js/auth.js" />
-    <link rel="modulepreload" href="/js/board-params.js" />
-    <link rel="modulepreload" href="/js/board.js" />
-    <link rel="modulepreload" href="/js/compose-ai.js" />
-    <link rel="modulepreload" href="/js/compose-media.js" />
-    <link rel="modulepreload" href="/js/compose.js" />
-    <link rel="modulepreload" href="/js/config.js" />
-    <link rel="modulepreload" href="/js/confirm.js" />
-    <link rel="modulepreload" href="/js/main.js" />
-    <link rel="modulepreload" href="/js/markdown.js" />
-    <link rel="modulepreload" href="/js/music-data.js" />
-    <link rel="modulepreload" href="/js/music.js" />
-    <link rel="modulepreload" href="/js/player.js" />
-    <link rel="modulepreload" href="/js/post.js" />
-    <link rel="modulepreload" href="/js/router.js" />
-    <link rel="modulepreload" href="/js/state.js" />
-    <link rel="modulepreload" href="/js/stats.js" />
-    <link rel="modulepreload" href="/js/storage-migration.js" />
-    <link rel="modulepreload" href="/js/tip.js" />
-    <link rel="modulepreload" href="/js/upload.js" />
-    <link rel="modulepreload" href="/js/utils.js" />
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#main-content">skip to content</a>
     <nav class="app-nav" aria-label="Main navigation">
       <div class="nav-inner">
-        <a class="wordmark" href="#/" aria-label="sanctum home"><span class="brand-wave" aria-hidden="true">▥</span> sanctum</a>
-        <div class="nav-links"><a href="#/" data-nav="discover">Discover</a><a href="#/tracks" data-nav="tracks">Tracks</a><a href="#/archive" data-nav="archive">Archive</a></div>
-        <form id="global-search" role="search"><input id="global-search-input" type="search" aria-label="Search tracks" placeholder="Search for your next favorite" autocomplete="off"/><button aria-label="Search" type="submit">⌕</button></form>
+        <a class="wordmark" href="#/" aria-label="sanctum home">
+          <span aria-hidden="true">▥</span> sanctum</a>
+        <div class="nav-links">
+          <a href="#/" data-nav="discover">discover</a>
+          <a href="#/tracks" data-nav="tracks">tracks</a>
+          <a href="#/archive" data-nav="archive">archive</a>
+        </div>
         <div class="nav-actions">
-          <button id="btn-tip" class="tip-pill hidden" type="button" aria-haspopup="dialog" aria-label="Tip sanctum">
-            <span class="tip-coin" aria-hidden="true"
-              ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-            ></span>
-            <span class="tip-label">Tip</span>
-          </button>
-          <a href="#/admin/upload" class="upload-link">↑ <span>Upload</span></a>
+          <button id="search-toggle" type="button" aria-label="Search tracks" aria-expanded="false" aria-controls="global-search">⌕</button>
+          <button id="btn-tip" class="tip-pill hidden" type="button" aria-haspopup="dialog" aria-label="Tip sanctum">tip</button>
+          <a href="#/admin/upload" class="upload-link hidden">↑ upload</a>
         </div>
       </div>
+      <form id="global-search" class="hidden" role="search">
+        <label class="sr-only" for="global-search-input">search tracks</label>
+        <input id="global-search-input" type="search" placeholder="search tracks" autocomplete="off" />
+        <button aria-label="Search" type="submit">search →</button>
+      </form>
     </nav>
     <main id="main-content" tabindex="-1">
-    <div id="music-view"><div class="music-shell" id="music-content"></div></div>
-    <!-- Board View -->
-    <div id="board-view" class="hidden">
-      <header>
-        <div class="container">
-          <h1><a href="#/archive" id="site-title">Archive</a></h1>
-        </div>
-      </header>
-      <div class="container">
-        <nav class="cat-nav" id="cat-nav" aria-label="Filter by category"></nav>
-        <div class="search-row">
-          <span class="search-prefix" aria-hidden="true">/</span>
-          <input
-            type="search"
-            id="search-input"
-            class="search-input"
-            placeholder="search the archive"
-            autocomplete="off"
-            aria-label="search posts"
-          />
-          <span id="tag-filter"></span>
-        </div>
-        <div id="post-list" class="post-list"></div>
-        <div id="board-error" class="error-msg hidden"></div>
+      <div id="music-view">
+        <div class="music-shell" id="music-content"></div>
       </div>
-      <footer>
-        <div class="container">
-          <a class="footer-link" href="#/admin">sanctum</a>
-        </div>
-      </footer>
-    </div>
-
-    <!-- Single Post View -->
-    <div id="post-view" class="hidden">
-      <!-- Return to the last collection. -->
-      <div class="post-topbar">
-        <div class="container">
-          <button id="btn-post-back" class="post-back" type="button">
-            <span aria-hidden="true">&larr;</span>
-            <span class="post-back-word">sanctum</span>
-          </button>
-          <div class="post-topbar-actions">
+      <div id="board-view" class="hidden">
+        <div class="archive-shell container">
+          <aside class="archive-rail">
+            <h1>
+              <a href="#/archive" id="site-title">archive</a>
+            </h1>
+            <nav id="archive-years" aria-label="Filter by year"></nav>
+            <p>everything, in order.<br />posts and tracks.</p>
+            <a class="footer-link" href="#/admin">admin</a>
+          </aside>
+          <div class="archive-main">
+            <nav class="cat-nav" id="cat-nav" aria-label="Filter by category"></nav>
+            <div class="search-row">
+              <span aria-hidden="true">⌕</span>
+              <input type="search" id="search-input" class="search-input" placeholder="search the archive" autocomplete="off" aria-label="search posts" />
+              <span id="tag-filter"></span>
+            </div>
+            <div id="post-list" class="post-list"></div>
+            <div id="board-error" class="error-msg hidden" role="alert"></div>
           </div>
         </div>
       </div>
-      <article class="container post-article">
-        <div id="post-content"></div>
-      </article>
-    </div>
-
-    <!-- Admin View -->
-    <div id="admin-view" class="hidden">
-      <header class="admin-header">
-        <div class="container admin-container">
-          <div class="admin-brand">
-            <h1><a href="#/">sanctum</a></h1>
-            <span class="admin-brand-label">admin</span>
-          </div>
-          <div class="header-actions">
-            <button
-              id="btn-admin-logout"
-              class="admin-logout hidden"
-              type="button"
-            >
-              log out
+      <div id="post-view" class="hidden">
+        <div class="post-topbar">
+          <div class="container">
+            <button id="btn-post-back" class="post-back" type="button">
+              <span aria-hidden="true">←</span>
+              <span class="post-back-word">tracks</span>
             </button>
+            <div class="post-topbar-actions"></div>
           </div>
         </div>
-      </header>
-      <div class="container admin-container">
-        <!-- Admin login -->
-        <form id="form-admin-login" class="admin-login">
-          <h2>admin</h2>
-          <p class="admin-login-hint">Paste your token to write.</p>
-          <input
-            type="password"
-            id="admin-token-input"
-            placeholder="enter token"
-            autocomplete="off"
-            aria-label="admin token"
-          />
-          <div id="admin-login-error" class="admin-login-error hidden"></div>
-          <button type="submit" class="pill-btn pill-btn-primary admin-login-btn">
-            enter
-          </button>
-        </form>
-        <!-- Admin panel (shown after auth): the post list, or the compose view -->
-        <div id="admin-panel" class="hidden">
-          <nav class="admin-sections" aria-label="Admin sections">
-            <button type="button" id="btn-admin-posts" class="ghost-btn" aria-pressed="true">posts</button>
-            <button type="button" id="btn-admin-stats" class="ghost-btn" aria-pressed="false">stats</button>
-          </nav>
-          <section id="stats-view" class="hidden" aria-label="Visitor analytics">
-            <div class="stats-heading"><h2>stats</h2>
-              <select id="stats-range" class="pill-select" aria-label="Analytics date range">
-                <option value="7">last 7 days</option><option value="30" selected>last 30 days</option><option value="90">last 90 days</option>
-              </select>
+        <article class="container post-article">
+          <div id="post-content"></div>
+        </article>
+      </div>
+      <div id="admin-view" class="hidden">
+        <header class="admin-header">
+          <div class="container admin-container">
+            <div class="admin-brand">
+              <h1>
+                <a href="#/">▥ sanctum</a>
+              </h1>
+              <span class="admin-brand-label">/ admin</span>
             </div>
-            <p class="stats-note">UTC calendar days, including today. Recorded views and reactions, not unique visitors. History begins when tracking is enabled.</p>
-            <p id="stats-status" role="status" aria-live="polite"></p>
-            <button type="button" id="stats-retry" class="pill-btn hidden">retry</button>
-            <div id="stats-content"></div>
-          </section>
-          <div id="admin-list-view">
-            <div class="admin-toolbar">
-              <h2>posts</h2>
-              <button
-                id="btn-new-post"
-                class="pill-btn pill-btn-primary"
-                type="button"
-              >
-                + new upload
-              </button>
+            <div class="header-actions">
+              <nav class="admin-sections hidden" aria-label="Admin sections">
+                <button type="button" id="btn-admin-stats" aria-pressed="false">stats</button>
+                <button type="button" id="btn-admin-posts" aria-pressed="true">posts</button>
+                <button id="btn-new-post" class="pill-btn pill-btn-primary" type="button">+ new upload</button>
+              </nav>
+              <button id="btn-admin-logout" class="admin-logout hidden" type="button">log out</button>
             </div>
-            <nav
-              id="admin-tabs"
-              class="cat-nav admin-tabs"
-              aria-label="Filter posts by status"
-            ></nav>
-            <div id="admin-list-error" class="error-msg hidden" role="alert"></div>
-            <div id="admin-post-list"></div>
           </div>
-
-          <div id="compose-section" class="compose hidden">
-            <div class="compose-bar">
-              <button id="btn-cancel-compose" class="compose-back" type="button">
-                <span aria-hidden="true">&larr;</span> posts
-                <span class="compose-crumb">/ <span id="compose-title">new post</span></span>
-              </button>
-              <div class="compose-bar-actions">
-                <select
-                  id="compose-status"
-                  class="pill-select"
-                  aria-label="visibility"
-                >
-                  <option value="now">publish now</option>
-                  <option value="draft">save as draft</option>
-                  <option value="schedule">schedule</option>
+        </header>
+        <div class="container admin-container">
+          <form id="form-admin-login" class="admin-login">
+            <h2>admin</h2>
+            <p class="admin-login-hint">paste your token to write.</p>
+            <input type="password" id="admin-token-input" placeholder="enter token" autocomplete="off" aria-label="admin token" />
+            <div id="admin-login-error" class="admin-login-error hidden" role="alert"></div>
+            <button type="submit" class="pill-btn pill-btn-primary admin-login-btn">enter</button>
+          </form>
+          <div id="admin-panel" class="hidden">
+            <section id="stats-view" class="hidden" aria-label="Visitor analytics">
+              <div class="stats-heading">
+                <h2>stats</h2>
+                <div class="stats-ranges" role="group" aria-label="Analytics date range">
+                  <button type="button" data-days="7" aria-pressed="false">last 7 days</button>
+                  <button type="button" data-days="30" aria-pressed="true">last 30 days</button>
+                  <button type="button" data-days="90" aria-pressed="false">last 90 days</button>
+                </div>
+                <select id="stats-range" aria-hidden="true" class="sr-only" aria-label="Analytics date range" tabindex="-1">
+                  <option value="7">last 7 days</option>
+                  <option value="30" selected>last 30 days</option>
+                  <option value="90">last 90 days</option>
                 </select>
-                <button
-                  id="btn-save"
-                  class="pill-btn pill-btn-primary compose-save"
-                  type="button"
-                >
-                  publish
-                </button>
               </div>
-            </div>
-            <label id="compose-schedule-row" class="compose-schedule hidden">
-              goes live
-              <input type="datetime-local" id="compose-publish-at" />
-            </label>
-            <details id="compose-ai" class="compose-ai hidden">
-              <summary>writing assistant</summary>
-              <p>Draft from an idea and use published posts for tone. Review the text before publishing.</p>
-              <label for="ai-prompt">What would you like to write?</label>
-              <textarea id="ai-prompt" maxlength="2000" rows="3" placeholder="A reflection on building something slowly…"></textarea>
-              <div class="ai-actions">
-                <button id="ai-generate" type="button" class="pill-btn">draft an idea</button>
-                <button id="ai-evaluate" type="button" class="pill-btn" disabled>check current text</button>
-                <button id="ai-history" type="button" class="ghost-btn">recent drafts</button>
-              </div>
-              <p id="ai-status" role="status" aria-live="polite"></p>
-              <div id="ai-result"></div>
-              <div id="ai-runs"></div>
-            </details>
-            <section id="track-dropzone" class="track-dropzone" aria-label="Track files">
-              <span class="dropzone-icon" aria-hidden="true">↑</span>
-              <div><strong>Your next release starts here.</strong><p>Drop audio up to 100 MB. Cover art is optional.</p></div>
-              <div class="dropzone-actions"><button type="button" id="choose-audio" class="pill-btn pill-btn-primary">Choose audio</button><button type="button" id="choose-artwork" class="pill-btn">Add cover</button></div>
-              <input type="file" id="audio-file-input" accept="audio/*" class="hidden" />
-              <input type="file" id="artwork-file-input" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" class="hidden" />
+              <p class="stats-note">utc calendar days, including today. recorded views and reactions, not unique visitors. history begins when tracking is enabled.</p>
+              <p id="stats-status" role="status" aria-live="polite"></p>
+              <button type="button" id="stats-retry" class="pill-btn hidden">retry</button>
+              <div id="stats-content"></div>
             </section>
-            <div class="compose-media" id="media-preview"></div>
-            <input
-              type="text"
-              id="compose-post-title"
-              class="compose-title-input"
-              maxlength="200"
-              placeholder="Untitled"
-              aria-label="title"
-            />
-            <label class="artist-field">Artist<input type="text" id="compose-artist" maxlength="200" placeholder="sanctum" /></label>
-            <div class="compose-meta">
-              <select
-                id="compose-category"
-                class="pill-select pill-select-plain"
-                aria-label="category"
-              ></select>
-              <input
-                type="text"
-                id="compose-tags"
-                class="compose-tags"
-                placeholder="#tags, comma separated"
-                autocomplete="off"
-                aria-label="tags"
-              />
-            </div>
-            <div class="compose-mode" role="group" aria-label="editor mode">
-              <button type="button" data-mode="write" aria-pressed="true">
-                write
-              </button>
-              <button type="button" data-mode="preview" aria-pressed="false">
-                preview
-              </button>
-            </div>
-            <div id="compose-write">
-              <textarea
-                id="compose-content"
-                class="compose-textarea"
-                placeholder="Tell the story behind this track… (optional for audio)"
-                aria-label="content"
-              ></textarea>
-              <div class="compose-hint">
-                markdown · ## heading · &gt; quote · - list · **bold** · *italic*
+            <div id="admin-list-view">
+              <div class="admin-toolbar">
+                <h2>posts</h2>
+                <select id="admin-sort" class="pill-select" aria-label="Sort posts">
+                  <option value="newest">newest</option>
+                  <option value="oldest">oldest</option>
+                </select>
               </div>
+              <nav id="admin-tabs" class="cat-nav admin-tabs" aria-label="Filter posts by status"></nav>
+              <div id="admin-list-error" class="error-msg hidden" role="alert"></div>
+              <div id="admin-post-list"></div>
             </div>
-            <div
-              id="compose-preview"
-              class="post-full-content compose-preview hidden"
-            ></div>
-            <input
-              type="file"
-              id="media-file-input"
-              class="hidden"
-              accept="image/png,image/jpeg,image/gif,image/webp,image/avif,audio/*,video/*"
-              multiple
-            />
-            <div id="upload-status" class="hidden" role="status" aria-live="polite"><progress id="upload-progress" max="100" value="0"></progress><span id="upload-label">Uploading…</span><button type="button" id="upload-cancel" class="ghost-btn">Cancel upload</button></div>
-            <div id="compose-error" class="compose-error hidden" role="alert"></div>
-            <div id="compose-delete-row" class="compose-delete hidden">
-              <button id="compose-delete-btn" class="compose-delete-btn" type="button">
-                delete this post
-              </button>
+            <div id="compose-section" class="compose hidden">
+              <div class="compose-bar">
+                <button id="btn-cancel-compose" class="compose-back" type="button">← posts <span class="compose-crumb">/ <span id="compose-title">new post</span>
+                  </span>
+                </button>
+                <span id="compose-save-state" role="status">not saved yet</span>
+              </div>
+              <div class="compose-layout">
+                <div class="compose-main">
+                  <section id="track-dropzone" class="track-dropzone" aria-label="Track files">
+                    <button type="button" id="choose-artwork" class="cover-picker">+ cover<small>optional</small>
+                    </button>
+                    <div>
+                      <strong>your next release starts here.</strong>
+                      <p>drop audio up to 100 mb · wav, flac, mp3</p>
+                      <button type="button" id="choose-audio" class="pill-btn pill-btn-primary">choose audio</button>
+                    </div>
+                    <input type="file" id="audio-file-input" accept="audio/*" class="hidden" />
+                    <input type="file" id="artwork-file-input" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" class="hidden" />
+                  </section>
+                  <div id="compose-error" class="compose-error hidden" role="alert"></div>
+                  <div id="upload-status" class="hidden" role="status" aria-live="polite">
+                    <span id="upload-label">uploading…</span>
+                    <button type="button" id="upload-cancel" class="ghost-btn">cancel upload</button>
+                    <progress id="upload-progress" max="100" value="0"></progress>
+                  </div>
+                  <div class="compose-media" id="media-preview"></div>
+                  <div class="compose-fields">
+                    <label>title<input type="text" id="compose-post-title" class="compose-title-input" maxlength="200" placeholder="untitled" aria-label="title" />
+                    </label>
+                    <label class="artist-field">artist<input type="text" id="compose-artist" maxlength="200" placeholder="sanctum" />
+                    </label>
+                  </div>
+                  <div class="compose-meta">
+                    <select id="compose-category" class="pill-select" aria-label="category"></select>
+                    <input type="text" id="compose-tags" class="compose-tags" placeholder="#tags, comma separated" autocomplete="off" aria-label="tags" />
+                  </div>
+                  <div class="markdown-editor">
+                    <div class="compose-mode" role="group" aria-label="editor mode">
+                      <button type="button" data-mode="write" aria-pressed="true">write</button>
+                      <button type="button" data-mode="preview" aria-pressed="false">preview</button>
+                      <span class="compose-hint">## heading · &gt; quote · - list · **bold** · *italic*</span>
+                    </div>
+                    <div id="compose-write">
+                      <textarea id="compose-content" class="compose-textarea" placeholder="tell the story behind this track… (optional for audio)" aria-label="content"></textarea>
+                    </div>
+                    <div id="compose-preview" class="post-full-content compose-preview hidden"></div>
+                  </div>
+                  <input type="file" id="media-file-input" class="hidden" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,audio/*,video/*" multiple />
+                  <div id="compose-delete-row" class="compose-delete hidden">
+                    <button id="compose-delete-btn" class="compose-delete-btn" type="button">delete this post</button>
+                  </div>
+                </div>
+                <aside class="compose-sidebar">
+                  <fieldset class="publish-options">
+                    <legend>publish</legend>
+                    <label>
+                      <input type="radio" name="publish-mode" value="now" checked />publish now</label>
+                    <label>
+                      <input type="radio" name="publish-mode" value="draft" />save as draft</label>
+                    <label>
+                      <input type="radio" name="publish-mode" value="schedule" />schedule</label>
+                  </fieldset>
+                  <select id="compose-status" aria-hidden="true" class="sr-only" aria-label="visibility" tabindex="-1">
+                    <option value="now">publish now</option>
+                    <option value="draft">save as draft</option>
+                    <option value="schedule">schedule</option>
+                  </select>
+                  <label id="compose-schedule-row" class="compose-schedule hidden">goes live <span id="schedule-timezone"></span>
+                    <input type="datetime-local" id="compose-publish-at" />
+                  </label>
+                  <button id="btn-save" class="pill-btn pill-btn-primary compose-save" type="button">publish →</button>
+                  <details id="compose-ai" class="compose-ai hidden" open>
+                    <summary>✎ writing assistant</summary>
+                    <p>draft from an idea, using published posts for tone. review the text before publishing.</p>
+                    <div class="ai-actions">
+                      <button id="ai-generate" type="button" class="pill-btn">draft an idea</button>
+                      <button id="ai-evaluate" type="button" class="pill-btn" disabled>check current text</button>
+                      <button id="ai-history" type="button" class="ghost-btn">recent drafts</button>
+                    </div>
+                    <label for="ai-prompt">what would you like to write?</label>
+                    <textarea id="ai-prompt" maxlength="2000" rows="3" placeholder="a reflection on building something slowly…"></textarea>
+                    <p id="ai-status" role="status" aria-live="polite"></p>
+                    <div id="ai-result"></div>
+                    <div id="ai-runs"></div>
+                  </details>
+                </aside>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-
     </main>
     <section class="player-bar" aria-label="Music player">
       <audio id="global-audio" preload="metadata"></audio>
       <div class="player-inner">
-        <div class="player-transport"><button id="player-prev" aria-label="Previous track" disabled>◀▏</button><button id="player-play" class="player-main" aria-label="Play" disabled>▶</button><button id="player-next" aria-label="Next track" disabled>▏▶</button></div>
-        <div class="player-position"><span id="player-elapsed">0:00</span><input id="player-seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek current track" disabled /><span id="player-duration">--:--</span></div>
-        <button id="player-mute" aria-label="Mute">◖))</button><input id="player-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
-        <a id="player-track" class="player-track" href="#/tracks"><span class="player-art" aria-hidden="true">♪</span><span><strong id="player-title">Find your next favorite.</strong><small id="player-artist">Made here. Heard everywhere.</small></span></a>
-        <button id="player-queue-toggle" aria-label="Show queue" aria-expanded="false" aria-controls="player-queue">☷</button>
+        <a id="player-track" class="player-track" href="#/tracks">
+          <span class="player-art" aria-hidden="true">♪</span>
+          <span>
+            <strong id="player-title">find your next favorite.</strong>
+            <small id="player-artist">made here. heard everywhere.</small>
+          </span>
+        </a>
+        <div class="player-center">
+          <div class="player-transport">
+            <button id="player-prev" aria-label="Previous track" disabled>◀▏</button>
+            <button id="player-play" class="player-main" aria-label="Play" disabled>▶</button>
+            <button id="player-next" aria-label="Next track" disabled>▏▶</button>
+          </div>
+          <div class="player-position">
+            <span id="player-elapsed">0:00</span>
+            <input id="player-seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek current track" disabled />
+            <span id="player-duration">--:--</span>
+          </div>
+        </div>
+        <div class="player-tools">
+          <button id="player-mute" aria-label="Mute">◖))</button>
+          <input id="player-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
+          <button id="player-queue-toggle" aria-label="Show queue" aria-expanded="false" aria-controls="player-queue">☷ <span>next up</span>
+          </button>
+        </div>
       </div>
       <p id="player-status" role="status" aria-live="polite"></p>
-      <div id="player-queue" class="hidden"><div class="queue-heading"><h2>Next up</h2><button id="player-queue-close" aria-label="Close queue">✕</button></div><ol id="queue-list"></ol></div>
     </section>
-    <!-- Confirm Dialog -->
+    <aside id="player-queue" class="hidden" aria-label="Next up">
+      <div class="queue-heading">
+        <h2>☷ next up</h2>
+        <button id="player-queue-close" aria-label="Close queue">✕</button>
+      </div>
+      <ol id="queue-list"></ol>
+      <p class="queue-hint">drag to reorder · shift-click to remove</p>
+      <p id="queue-status" class="sr-only" role="status" aria-live="polite"></p>
+    </aside>
     <div id="confirm-overlay" class="confirm-overlay hidden">
-      <div
-        class="confirm-box"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-heading"
-        aria-describedby="confirm-msg"
-      >
-        <h3 id="confirm-heading" class="confirm-heading">Delete this post?</h3>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-heading" aria-describedby="confirm-msg">
+        <h3 id="confirm-heading" class="confirm-heading">delete this post?</h3>
         <p id="confirm-msg" class="confirm-msg">
           <span id="confirm-quote" class="confirm-quote"></span>
           <span id="confirm-text"></span>
@@ -337,114 +283,48 @@
         </div>
       </div>
     </div>
-
-    <!-- Tip Jar -->
     <div id="tip-overlay" class="tip-overlay hidden">
-      <div
-        class="tip-sheet"
-        id="tip-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Support sanctum"
-        tabindex="-1"
-      >
+      <div class="tip-sheet" id="tip-sheet" role="dialog" aria-modal="true" aria-label="Support sanctum" tabindex="-1">
         <div class="tip-head">
-          <span class="tip-chip">tip jar</span>
-          <button class="tip-close" id="btn-tip-close" aria-label="Close">
-            ✕
-          </button>
+          <span class="tip-chip">tip jar · 1/3</span>
+          <button class="tip-close" id="btn-tip-close" aria-label="Close">✕</button>
         </div>
-        <!-- Shared error line, visible from any stage including a failed return. -->
-        <div id="tip-error" class="error-msg hidden"></div>
-
-        <!-- Stage 1: choose amount -->
+        <div id="tip-error" class="error-msg hidden" role="alert"></div>
         <div id="tip-stage-choose">
-          <h2 class="tip-title">Keep the music going</h2>
-          <p class="tip-body">
-            sanctum is free to explore. If something here moved you,
-            you can put a coin in the jar.
-          </p>
-          <div
-            class="tip-amounts"
-            id="tip-amounts"
-            role="radiogroup"
-            aria-label="Tip amount"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked="false"
-              data-amount="1"
-            >
-              $1
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked="false"
-              data-amount="3"
-            >
-              $3
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked="false"
-              data-amount="5"
-            >
-              $5
-            </button>
+          <h2 class="tip-title">keep the music going</h2>
+          <p class="tip-body">sanctum is free to explore. if something here moved you, you can put a coin in the jar.</p>
+          <div class="tip-amounts" id="tip-amounts" role="radiogroup" aria-label="Tip amount">
+            <button type="button" role="radio" aria-checked="false" data-amount="1">$1</button>
+            <button type="button" role="radio" aria-checked="false" data-amount="3">$3</button>
+            <button type="button" role="radio" aria-checked="false" data-amount="5">$5</button>
           </div>
-          <p class="tip-fine tip-reassure">
-            One-time. Not a subscription, not a membership — nothing changes
-            about what you can read.
-          </p>
-          <button class="tip-primary" id="btn-tip-continue" disabled>
-            Choose an amount
-          </button>
-          <button class="tip-link" id="btn-tip-dismiss">
-            Maybe another day
-          </button>
+          <p class="tip-fine tip-reassure">one-time. not a subscription, not a membership — nothing changes about what you can read.</p>
+          <div class="tip-footer">
+            <button class="tip-link" id="btn-tip-dismiss">maybe another day</button>
+            <button class="tip-primary" id="btn-tip-continue" disabled>choose an amount</button>
+          </div>
         </div>
-
-        <!-- Stage 2: confirm -->
         <div id="tip-stage-confirm" class="hidden">
-          <h2 class="tip-title">Confirm your tip</h2>
+          <h2 class="tip-title">confirm your tip</h2>
           <div class="tip-sum">
-            <span class="tip-sum-label">Tip to sanctum</span>
-            <span class="tip-sum-right">
-              <span class="tip-amount" id="tip-sum-amount"></span>
-              <button class="tip-change" id="btn-tip-change">change</button>
+            <span class="tip-sum-label">tip to sanctum <button class="tip-change" id="btn-tip-change">change</button>
             </span>
+            <span class="tip-amount" id="tip-sum-amount"></span>
           </div>
-          <button class="tip-primary" id="btn-tip-send">
-            Continue to checkout
-          </button>
-          <p class="tip-fine tip-note">
-            Charged once, today. You'll finish on Stripe's secure page — your
-            card details never reach this site.
-          </p>
+          <p class="tip-fine tip-note">charged once, today. you'll finish on stripe's secure page — your card details never reach this site.</p>
+          <button class="tip-primary" id="btn-tip-send">continue to checkout ↗</button>
         </div>
-
-        <!-- Stage 3: thank you -->
         <div id="tip-stage-thanks" class="hidden">
           <div class="tip-thanks">
-            <div class="tip-sun-mark" aria-hidden="true">
-              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-              ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-              ><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-            </div>
-            <h2 class="tip-title">Thank you, truly</h2>
+            <div class="tip-sun-mark" aria-hidden="true">♪</div>
+            <h2 class="tip-title">thank you, truly.</h2>
             <p class="tip-body" id="tip-thanks-line"></p>
-            <p class="tip-fine">
-              A receipt is on its way. Nothing else will be charged.
-            </p>
-            <button class="tip-back" id="btn-tip-done">Back to listening</button>
+            <p class="tip-fine">your one-time tip is confirmed. nothing else will be charged.</p>
+            <button class="tip-back" id="btn-tip-done">◖)) back to listening</button>
           </div>
         </div>
       </div>
     </div>
-
     <script type="application/json" id="sanctum-config">__SANCTUM_CONFIG__</script>
     <script type="module" src="/js/main.js"></script>
   </body>

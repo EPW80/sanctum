@@ -68,6 +68,10 @@ test("GET / serves the shell with server config injected", async () => {
   assert.match(res.headers.get("content-type"), /^text\/html/);
   const html = await res.text();
   assert.match(html, /<title>sanctum<\/title>/);
+  assert.match(html, /id="search-toggle"/);
+  assert.match(html, /fonts\/ibm-plex-mono\/IBMPlexMono-Regular\.ttf/);
+  assert.doesNotMatch(html, /rel="preload"[^>]*manrope/);
+  assert.equal(res.headers.get("cache-control"), "no-cache");
   // No template placeholder may reach the client.
   assert.doesNotMatch(html, /__[A-Z_]+_JSON__|__TIPS_ENABLED__|__SANCTUM_CONFIG__/);
   // Categories from CLAUDE.md must be present in the served page.
@@ -137,6 +141,12 @@ test("self-hosted fonts are served under the self-only CSP", async () => {
     const res = await fetch(`${BASE}${url}`);
     assert.equal(res.status, 200, url);
     assert.match(res.headers.get("content-type"), /font\/woff2/, url);
+  }
+  for (const file of ["Regular", "Medium", "SemiBold", "Italic"]) {
+    const res = await fetch(`${BASE}/fonts/ibm-plex-mono/IBMPlexMono-${file}.ttf`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /font\/ttf/);
+    assert.ok((await res.arrayBuffer()).byteLength > 1000);
   }
   const csp = (await fetch(`${BASE}/`)).headers.get("content-security-policy");
   assert.match(csp, /script-src 'self'/);

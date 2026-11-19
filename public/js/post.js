@@ -1,6 +1,6 @@
 import { isCurrentNavigation, trackPageview } from "./analytics.js";
 import { api } from "./api.js";
-import { REACTIONS } from "./config.js";
+import { REACTIONS, TIPS_ENABLED } from "./config.js";
 import { boardHash } from "./board-params.js";
 import {
   escHtml,
@@ -9,11 +9,11 @@ import {
   formatDateTime,
   postPublishState,
   readingTime,
-  clockTime,
 } from "./utils.js";
 import { tracksForPost } from "./music-data.js";
 import { bindTrackControls, audioCard } from "./player.js";
 import { artworkHtml } from "./music.js";
+import { tip } from "./tip.js";
 import { renderMarkdown } from "./markdown.js";
 
 // === Single Post ===
@@ -69,6 +69,10 @@ export async function loadPost(id, navigation) {
     const p = data.post;
     document.title = `${p.title} · sanctum`;
     const tracks = tracksForPost(p);
+    document.querySelectorAll("[data-nav]").forEach((link) => {
+      if (link.dataset.nav === (tracks.length ? "tracks" : "archive")) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
     const coverId = p.media?.find((m) => m.type?.startsWith("image/"))?.id;
     const mediaHtml =
       p.media && p.media.length
@@ -85,7 +89,7 @@ export async function loadPost(id, navigation) {
       return `<button type="button" class="react-btn${reacted ? " reacted" : ""}"
       data-type="${escAttr(r.key)}"${reacted ? " disabled" : ""}
       aria-label="${escAttr(r.label)}" title="${escAttr(r.label)}">
-      <span class="react-icon" aria-hidden="true">${escHtml(r.glyph)}</span>
+      <span class="react-icon" aria-hidden="true">${escHtml(r.key === "skull" ? "♥" : r.glyph)}</span>
       <span class="react-count">${escHtml(String(count))}</span>
     </button>`;
     }).join("");
@@ -119,25 +123,17 @@ export async function loadPost(id, navigation) {
       p.updatedAt && p.updatedAt !== p.createdAt
         ? `<span aria-hidden="true">·</span><span>edited</span>`
         : "";
+    const meta = `<div class="post-full-meta">${escHtml(p.category)} · ${escHtml(formatDate(p.createdAt).toLowerCase())} · ${!tracks.length ? escHtml(readingTime(p.content)) + " · " : ""}${escHtml(String(p.viewCount || 0))} ${p.viewCount === 1 ? "view" : "views"}${edited}</div>`;
     el.innerHTML = `
     ${banner}
-    <div class="post-full-meta">
-      <span class="post-meta-cat">${escHtml(p.category)}</span>
-      <span aria-hidden="true">·</span>
-      <span>${escHtml(formatDate(p.createdAt))}</span>
-      <span aria-hidden="true">·</span>
-      <span>${escHtml(tracks.length ? (p.artist || "sanctum") : readingTime(p.content))}</span>
-      <span aria-hidden="true">·</span>
-      <span>${escHtml(String(p.viewCount || 0))} ${p.viewCount === 1 ? "view" : "views"}</span>
-      ${edited}
-    </div>
-    ${tracks.length ? `<div class="track-detail-header"><div class="track-detail-art">${artworkHtml(tracks[0])}</div><div class="track-detail-info"><p class="eyebrow">INDEPENDENT SOUNDS</p><h1 class="post-full-title">${escHtml(p.title)}</h1><p>${escHtml(p.artist || "sanctum")}</p><button id="share-track" class="pill-btn share-track">Copy link ↗</button><span id="share-status" role="status"></span></div></div><div class="track-audio-list">${tracks.map(audioCard).join("")}</div>` : `<h1 class="post-full-title">${escHtml(p.title)}</h1>`}
+    ${tracks.length ? `<div class="track-detail-header"><div class="track-detail-art">${artworkHtml(tracks[0])}</div><div class="track-detail-info">${meta}<h1 class="post-full-title">${escHtml(p.title)}</h1><p>${escHtml(p.artist || "sanctum")}</p><div class="track-audio-list">${tracks.map(audioCard).join("")}</div><button id="share-track" class="pill-btn share-track">copy link ↗</button><span id="share-status" role="status"></span></div></div>` : `${meta}<h1 class="post-full-title">${escHtml(p.title)}</h1>`}
     <div class="post-full-content">${renderMarkdown(p.content)}</div>
     ${mediaHtml}
     <div class="post-footer-row">
       <div class="react-row">${reactionsHtml}</div>
-      ${tagsHtml}
+      ${TIPS_ENABLED ? '<button class="ghost-btn post-tip" id="post-tip">put a coin in the jar →</button>' : ""}
     </div>
+    ${tagsHtml}
     ${navHtml}
   `;
     el.querySelector(".react-row").addEventListener("click", (ev) => {
@@ -146,10 +142,11 @@ export async function loadPost(id, navigation) {
         reactPost(p.postId, btn.dataset.type, btn);
     });
     bindTrackControls(el, tracks);
+    el.querySelector("#post-tip")?.addEventListener("click", () => tip.open());
     el.querySelector("#share-track")?.addEventListener("click", async () => {
       const status = el.querySelector("#share-status");
-      try { await navigator.clipboard.writeText(location.href); status.textContent = " Link copied"; }
-      catch { status.textContent = " Copy this page’s address to share it."; }
+      try { await navigator.clipboard.writeText(location.href); status.textContent = " link copied"; }
+      catch { status.textContent = " copy this page’s address to share it."; }
     });
     if (navigation && pubState === "published") trackPageview(navigation, "post", p.postId);
   } catch (err) {

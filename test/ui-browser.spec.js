@@ -23,7 +23,7 @@ const sample = () => [
     tags: [], createdAt: "2026-08-02T16:00:00.000Z", updatedAt: "2026-08-02T16:00:00.000Z", status: "draft", publishAt: null, reactions: {}, viewCount: 0, media: [], mediaCount: 0 },
 ];
 
-let server, base, posts, aiEnabled = false;
+let server, base, posts, aiEnabled = false, tipsEnabled = false;
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     let pathname;
@@ -35,9 +35,9 @@ test.beforeAll(async () => {
       res.writeHead(404).end(); return;
     }
     const ext = path.extname(file);
-    const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".ico": "image/x-icon" }[ext] || "application/octet-stream";
+    const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".ttf": "font/ttf", ".ico": "image/x-icon" }[ext] || "application/octet-stream";
     const data = ext === ".html"
-      ? fs.readFileSync(file, "utf8").replace("__SANCTUM_CONFIG__", JSON.stringify({ categories, reactions, tipsEnabled: false, aiEnabled }))
+      ? fs.readFileSync(file, "utf8").replace("__SANCTUM_CONFIG__", JSON.stringify({ categories, reactions, tipsEnabled, aiEnabled }))
       : fs.readFileSync(file);
     res.writeHead(200, { "Content-Type": mime, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'" });
     res.end(data);
@@ -46,7 +46,7 @@ test.beforeAll(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 test.afterAll(async () => { await new Promise((resolve) => server.close(resolve)); });
-test.beforeEach(() => { posts = sample(); aiEnabled = false; });
+test.beforeEach(() => { posts = sample(); aiEnabled = false; tipsEnabled = false; });
 
 function statsFixture(days = 30) {
   return {
@@ -77,6 +77,19 @@ async function mockApi(page) {
       categories.forEach((c) => { counts[c] = publicPosts.filter((p) => p.category === c).length; });
       return answer({ counts });
     }
+    if (url.pathname === "/api/posts/summary") {
+      const filtered = (omit) => posts.filter((p) => p.status !== "draft" && (!p.publishAt || p.publishAt <= new Date().toISOString()))
+        .filter((p) => url.searchParams.get("hasAudio") !== "true" || p.media.some((m) => m.type.startsWith("audio/")))
+        .filter((p) => omit === "category" || !url.searchParams.get("category") || p.category === url.searchParams.get("category"))
+        .filter((p) => !url.searchParams.get("tag") || p.tags.includes(url.searchParams.get("tag")))
+        .filter((p) => omit === "year" || !url.searchParams.get("year") || p.createdAt.slice(0,4) === url.searchParams.get("year"))
+        .filter((p) => !url.searchParams.get("q") || `${p.title} ${p.content}`.toLowerCase().includes(url.searchParams.get("q").toLowerCase()));
+      const audio = filtered().flatMap((p) => p.media.filter((m) => m.type.startsWith("audio/")));
+      const years = [...new Set(filtered("year").map((p) => Number(p.createdAt.slice(0,4))))].sort((a,b) => b-a);
+      return answer({ total: filtered().length, knownDurationSec: audio.reduce((n,m) => n + (m.duration || 0),0), unknownDurationCount: audio.filter((m) => m.duration == null).length,
+        years: years.map((year) => ({year, count: filtered("year").filter((p) => Number(p.createdAt.slice(0,4)) === year).length})),
+        categories: Object.fromEntries(categories.map((cat) => [cat, filtered("category").filter((p) => p.category === cat).length])) });
+    }
     if (url.pathname === "/api/posts" && method === "GET") {
       let shown = posts.filter((p) => url.searchParams.get("status") === "all" && auth || p.status !== "draft" && (!p.publishAt || p.publishAt <= new Date().toISOString()));
       for (const [key, prop] of [["category", "category"], ["tag", "tags"]]) {
@@ -86,9 +99,12 @@ async function mockApi(page) {
       if (url.searchParams.get("hasAudio") === "true") shown = shown.filter((p) => p.media.some((m) => m.type.startsWith("audio/")));
       const q = url.searchParams.get("q")?.toLowerCase();
       if (q) shown = shown.filter((p) => `${p.title} ${p.content}`.toLowerCase().includes(q));
-      shown.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const year = url.searchParams.get("year");
+      if (year) shown = shown.filter((p) => p.createdAt.slice(0,4) === year);
+      const oldest = url.searchParams.get("sort") === "oldest";
+      shown.sort((a, b) => (oldest ? -1 : 1) * b.createdAt.localeCompare(a.createdAt));
       const before = url.searchParams.get("before");
-      if (before && !q) shown = shown.filter((p) => p.createdAt < before);
+      if (before && !q) shown = shown.filter((p) => oldest ? p.createdAt > before : p.createdAt < before);
       const offset = q ? Number(url.searchParams.get("offset") || 0) : 0;
       const limit = Number(url.searchParams.get("limit") || 20);
       const hasMore = shown.length > offset + limit;
@@ -156,7 +172,7 @@ for (const theme of ["light"]) for (const width of [360, 1280]) test(`AI drafts,
     }
     return route.fulfill({ json: { run } });
   });
-  await page.locator("#compose-ai summary").click();
+  await page.locator("#compose-ai").evaluate((el) => { el.open = true; });
   await page.locator("#ai-prompt").fill("A reflection on slow beginnings");
   await page.locator("#ai-generate").click();
   await expect(page.locator("#compose-post-title")).toHaveValue(draft.title);
@@ -177,7 +193,7 @@ for (const theme of ["light"]) for (const width of [360, 1280]) test(`AI drafts,
 test("AI preserves edits during inference and handles failure", async ({ page }) => {
   aiEnabled = true;
   await open(page, "dark", "#/admin"); await login(page);
-  await page.locator("#btn-new-post").click(); await page.locator("#compose-ai summary").click();
+  await page.locator("#btn-new-post").click(); await page.locator("#compose-ai").evaluate((el) => { el.open = true; });
   let finish, started;
   const ready = new Promise((resolve) => { started = resolve; });
   await page.route("**/api/ai/draft", async (route) => {
@@ -263,7 +279,7 @@ test("admin compose, validation, preview, and modal keyboard behavior", async ({
   await page.locator(".compose-mode [data-mode=preview]").click();
   await expect(page.locator("#compose-preview h2")).toHaveText("Hello");
   await page.locator("#compose-status").selectOption("schedule");
-  await expect(page.locator("#btn-save")).toHaveText("schedule");
+  await expect(page.locator("#btn-save")).toHaveText("schedule →");
   await page.locator("#btn-save").click();
   await expect(page.locator("#compose-error")).toContainText("pick a valid publish date/time");
   await page.locator("#compose-status").selectOption("now");
@@ -318,7 +334,7 @@ test("semantic text and destructive actions meet AA contrast", async ({ page }) 
           .map((n) => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
         return .2126 * values[0] + .7152 * values[1] + .0722 * values[2];
       };
-      return [["--bg", "--ink"], ["--bg", "--ink-dim"], ["--bg-surface", "--ink-dim"],
+      return [["--accent-fill", "--on-accent"], ["--bg", "--ink"], ["--bg", "--ink-dim"], ["--bg-surface", "--ink-dim"],
         ["--bg", "--error"], ["--error", "--on-error"], ["--tip-sheet-bg", "--tip-faint"]]
         .map(([bg, fg]) => {
           const [a, b] = color(bg, fg).map(luminance);
@@ -447,7 +463,7 @@ test("stats handles ranges, retries, empty and disabled states, and clears on lo
   mode = "empty";
   await page.locator("#stats-retry").click();
   await expect(page.locator("#stats-status")).toContainText("no activity");
-  await expect(page.locator(".stats-bar")).toHaveCount(90);
+  await expect(page.locator(".stats-bar")).toHaveCount(45);
   mode = "disabled";
   await page.locator("#stats-range").selectOption("30");
   await expect(page.locator("#stats-status")).toHaveText("analytics is disabled");
@@ -473,9 +489,9 @@ test("stats ignores stale range responses and responses after navigation", async
   await page.locator("#stats-range").selectOption("7");
   await expect.poll(() => requested).toBe(true);
   await page.locator("#stats-range").selectOption("90");
-  await expect(page.locator(".stats-bar")).toHaveCount(90);
+  await expect(page.locator(".stats-bar")).toHaveCount(45);
   release();
-  await expect(page.locator(".stats-bar")).toHaveCount(90);
+  await expect(page.locator(".stats-bar")).toHaveCount(45);
   let releaseAfterNavigation;
   const heldAfterNavigation = new Promise((resolve) => { releaseAfterNavigation = resolve; });
   let requestedAfterNavigation = false;
@@ -736,7 +752,7 @@ test("returning to the board keeps load-more pages so scroll can be restored", a
 test("an AI draft loaded from recent drafts counts as unsaved compose", async ({ page }) => {
   aiEnabled = true;
   await open(page, "light", "#/admin"); await login(page);
-  await page.locator("#btn-new-post").click(); await page.locator("#compose-ai summary").click();
+  await page.locator("#btn-new-post").click(); await page.locator("#compose-ai").evaluate((el) => { el.open = true; });
   const run = { runId: "ai_" + "e".repeat(32), status: "passed", draft: { title: "From history", category: "note", content: "Recovered text", tags: [] }, evaluation: { passed: true, issues: [] }, sources: [] };
   await page.route("**/api/ai/runs", (route) => route.fulfill({ json: { runs: [run] } }));
   await page.route(`**/api/ai/runs/${run.runId}`, (route) => route.fulfill({ json: { run } }));
@@ -828,9 +844,10 @@ for (const stored of ['light', 'dark', 'moon']) test(`fixed light appearance ign
 test('Discover, track search and Archive use the right content collections', async ({ page }) => {
   posts.push(...musicFixture());
   await open(page, 'light', '#/');
-  await expect(page.locator('.music-hero h1')).toContainText('next obsession');
+  await expect(page.locator('.music-hero h1')).toContainText('favorite_');
   await expect(page.locator('.track-card')).toHaveCount(6);
   await expect(page.locator('[data-nav=discover]')).toHaveAttribute('aria-current', 'page');
+  if (await page.locator('#global-search').isHidden()) await page.locator('#search-toggle').click();
   await page.locator('#global-search-input').fill('midnight');
   await page.locator('#global-search-input').press('Enter');
   await expect(page).toHaveURL(/#\/tracks\?q=midnight/);
@@ -880,6 +897,7 @@ test('changing the search leaves the current queue untouched and playback never 
   expect(await page.locator('#global-audio').evaluate((el) => el.paused && !el.getAttribute('src'))).toBe(true);
   await page.locator('.track-play').first().click();
   await expect.poll(() => page.locator('#global-audio').evaluate((el) => !el.paused)).toBe(true);
+  if (await page.locator('#global-search').isHidden()) await page.locator('#search-toggle').click();
   await page.locator('#global-search-input').fill('closer');
   await page.locator('#global-search-input').press('Enter');
   await expect(page.locator('.track-card')).toHaveCount(1);
@@ -979,7 +997,7 @@ test('failed music loads show retry and superseded music requests cannot replace
   await page.route((url) => url.pathname === '/api/posts' && url.searchParams.get('hasAudio') === 'true', (route) => fail
     ? route.fulfill({ status: 503, json: { error: 'offline' } }) : route.fallback());
   await page.goto(base + '/#/tracks');
-  await expect(page.locator('#music-error')).toContainText('Could not load tracks');
+  await expect(page.locator('#music-error')).toContainText('could not load tracks');
   fail = false;
   await page.locator('#music-retry').click();
   await expect(page.locator('.track-card')).toHaveCount(2);
@@ -1009,7 +1027,7 @@ test('cancelling a held upload keeps file selections and re-enables the editor',
   await page.locator('#btn-save').click();
   await expect(page.locator('#upload-status')).toBeVisible();
   await expect(page.locator('#compose-post-title')).toBeDisabled();
-  await page.locator('[data-nav=discover]').click();
+  await page.locator('.admin-brand a').click();
   await expect(page).toHaveURL(/#\/admin\/upload/);
   await expect(page.locator('#compose-error')).toContainText('Cancel the current upload');
   await page.locator('#upload-cancel').click();
@@ -1068,4 +1086,126 @@ test('adding audio to a legacy inline-media post sends the old attachment as a f
   await expect(page.locator('#admin-list-view')).toBeVisible();
   expect(metadata.media.find((m) => m.id === 'legacy_image').upload).toBe('media_legacy_image');
   expect(metadata.media.every((m) => !m.data && !m.url)).toBe(true);
+});
+
+test('catalog filters, sorting, totals and archive years work across the collection', async ({ page }) => {
+  posts.push(...musicFixture());
+  posts.push({ ...musicFixture()[0], postId: 'post_older', title: 'Last year', category: 'sketch', createdAt: '2025-12-31T23:59:59Z' });
+  await open(page, 'light', '#/tracks');
+  await expect(page.locator('.tracks-heading')).toContainText('9 releases');
+  await page.locator('#track-sort').selectOption('oldest');
+  await expect(page.locator('.track-title').first()).toHaveText('Last year');
+  await page.locator('.track-filters a').filter({hasText:/^sketch$/}).click();
+  await expect(page.locator('.track-card')).toHaveCount(1);
+  await expect(page).toHaveURL(/category=sketch/);
+  await page.locator('.track-title').click();
+  await page.locator('#btn-post-back').click();
+  await expect(page.locator('#track-sort')).toHaveValue('oldest');
+  await page.locator('[data-nav=archive]').click();
+  await page.locator('#archive-years a').filter({hasText:'2025'}).click();
+  await expect(page.locator('.post-card')).toHaveCount(1);
+  await expect(page.locator('.month-heading')).toHaveText('december 2025');
+  await expect(page.locator('.archive-kind')).toHaveText('track');
+  await page.locator('.post-card').click();
+  await page.locator('#btn-post-back').click();
+  await expect(page).toHaveURL(/year=2025/);
+  await expect(page.locator('#archive-years .active')).toContainText('2025');
+});
+
+test('queue supports drag, keyboard moves and removal without replacing current audio', async ({ page }) => {
+  posts.push(...musicFixture().slice(0,4));
+  await open(page, 'light', '#/tracks');
+  await page.locator('.track-play').first().click();
+  await expect.poll(() => page.locator('#global-audio').evaluate((el) => !el.paused)).toBe(true);
+  await page.locator('#player-queue-toggle').click();
+  await page.locator('#queue-list [data-queue-row="3"]').dragTo(page.locator('#queue-list [data-queue-row="1"]'));
+  await expect(page.locator('.queue-select strong')).toHaveText(['Midnight tapes','Sunday loop','Soft focus','A little closer']);
+  await page.getByRole('button', {name:'Move Sunday loop down'}).click();
+  await expect(page.locator('.queue-select strong')).toHaveText(['Midnight tapes','Soft focus','Sunday loop','A little closer']);
+  await page.getByRole('button', {name:'Remove Sunday loop',exact:true}).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.queue-select').filter({hasText:'Soft focus'}).click({modifiers:['Shift']});
+  await expect(page.locator('.queue-select strong')).toHaveText(['Midnight tapes','A little closer']);
+  await expect(page.locator('#player-title')).toHaveText('Midnight tapes');
+  expect(await page.locator('#global-audio').evaluate((el) => !el.paused)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#player-queue-toggle')).toBeFocused();
+});
+
+test('owner upload visibility and explicit-save radios stay synchronized', async ({ page }) => {
+  await open(page, 'light', '#/');
+  await expect(page.locator('.upload-link')).toBeHidden();
+  await page.goto(base + '/#/admin/upload'); await login(page);
+  await expect(page.locator('#compose-section')).toBeVisible();
+  await page.getByRole('radio', {name:'save as draft',exact:true}).check();
+  await expect(page.locator('#compose-status')).toHaveValue('draft');
+  await expect(page.locator('#btn-save')).toHaveText('save draft');
+  await expect(page.locator('#compose-save-state')).toHaveText('unsaved changes');
+  await page.getByRole('radio', {name:'schedule',exact:true}).check();
+  await expect(page.locator('#compose-schedule-row')).toContainText('America/Los_Angeles');
+  await page.locator('#btn-cancel-compose').click(); await page.locator('#confirm-yes').click();
+  await page.locator('.admin-brand a').click();
+  await expect(page.locator('.upload-link')).toBeVisible();
+  await page.goto(base + '/#/admin'); await page.locator('#btn-admin-logout').click();
+  await expect(page.locator('.upload-link')).toBeHidden();
+  // Session expiry can happen while Discover is already open, without a route change.
+  await page.goto(base + '/#/admin'); await login(page);
+  await page.locator('.admin-brand a').click();
+  await expect(page.locator('.hero-actions a[href="#/admin/upload"]')).toBeVisible();
+  await page.evaluate(async () => { const auth = await import('/js/auth.js'); auth.clearSession(); });
+  await expect(page.locator('.hero-actions a[href="#/admin/upload"]')).toBeHidden();
+  await expect(page.locator('.upload-link')).toBeHidden();
+});
+
+test('tip stages preserve the amount, support keyboard dismissal and verify returns', async ({ page }) => {
+  tipsEnabled = true;
+  await open(page, 'light', '#/');
+  await page.locator('#btn-tip').click();
+  await expect(page.locator('.tip-chip')).toHaveText('tip jar · 1/3');
+  await expect(page.locator('#main-content')).toHaveAttribute('inert','');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#btn-tip-dismiss')).toBeFocused();
+  await page.getByRole('radio', {name:'$3',exact:true}).click();
+  await page.locator('#btn-tip-continue').click();
+  await expect(page.locator('.tip-chip')).toHaveText('tip jar · 2/3');
+  await expect(page.locator('#tip-sum-amount')).toHaveText('$3');
+  await page.locator('#btn-tip-change').click();
+  await expect(page.getByRole('radio', {name:'$3',exact:true})).toHaveAttribute('aria-checked','true');
+  await page.keyboard.press('Escape'); await expect(page.locator('#btn-tip')).toBeFocused();
+  await page.route('**/api/tip/cs_paid', (route) => route.fulfill({json:{paid:true,amount:3}}));
+  await page.goto(base + '/#/tip/thanks?s=cs_paid');
+  await expect(page.locator('#tip-stage-thanks')).toBeVisible();
+  await expect(page.locator('.tip-chip')).toHaveText('tip jar · 3/3');
+  await expect(page.locator('#tip-sheet')).toHaveClass(/is-thanks/);
+  await page.locator('#btn-tip-done').click(); await expect(page.locator('#tip-overlay')).toBeHidden();
+});
+
+for (const width of [360,800,1180]) test(`Index reference layouts and expanded player at ${width}`, async ({ page }) => {
+  tipsEnabled = true; aiEnabled = true; posts.push(...musicFixture());
+  const errors = [];
+  page.on('pageerror',(error) => errors.push(error.message));
+  page.on('console',(msg) => { if (msg.type() === 'error' && /Content Security Policy|Refused to/.test(msg.text())) errors.push(msg.text()); });
+  await page.setViewportSize({width,height:900});
+  await open(page,'light','#/');
+  for (const [name,hash] of [['discover','#/'],['tracks','#/tracks'],['archive','#/archive'],['detail','#/post/post_music_0']]) {
+    await page.goto(base+'/'+hash);
+    await expect(page.locator('#main-content')).toBeVisible();
+    await expect(page.locator('.empty-msg, .music-empty')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({animations:'disabled',path:test.info().outputPath(`${name}.png`),fullPage:true});
+  }
+  await page.goto(base+'/#/tracks');
+  await page.locator('.track-play').first().click();
+  await page.locator('.track-title').first().click();
+  await page.locator('#player-queue-toggle').click();
+  await expect(page.locator('#player-seek')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({animations:'disabled',path:test.info().outputPath('queue.png'),fullPage:true});
+  await page.keyboard.press('Escape');
+  await page.locator('#btn-tip').click(); await page.screenshot({animations:'disabled',path:test.info().outputPath('tip.png')}); await page.keyboard.press('Escape');
+  await page.goto(base+'/#/admin/upload'); await login(page);
+  await expect(page.locator('#compose-section')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({animations:'disabled',path:test.info().outputPath('upload.png'),fullPage:true});
+  expect(errors).toEqual([]);
 });

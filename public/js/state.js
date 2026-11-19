@@ -1,6 +1,8 @@
 // === State ===
 export const state = {
   category: null,
+  year: null,
+  summary: null,
   q: "",
   tag: null,
   posts: [],

@@ -112,15 +112,17 @@ export async function editPost(postId) {
 // The status select drives the "goes live" row and the save button's label.
 function syncStatus() {
   const status = $("compose-status").value;
+  document.querySelectorAll('[name="publish-mode"]').forEach((radio) => { radio.checked = radio.value === status; });
+  $("compose-save-state").textContent = saving ? "saving…" : dirty ? "unsaved changes" : state.editingId ? "saved" : "not saved yet";
   $("compose-schedule-row").classList.toggle("hidden", status !== "schedule");
   $("btn-save").textContent =
     status === "draft"
       ? "save draft"
       : status === "schedule"
-        ? "schedule"
+        ? "schedule →"
         : wasPublished
           ? "save"
-          : "publish";
+          : "publish →";
 }
 
 function showError(msg) {
@@ -181,6 +183,7 @@ async function savePost() {
 
   const btn = $("btn-save");
   saving = true;
+  syncStatus();
   const controls = [...$("compose-section").querySelectorAll("input, textarea, select, button")].filter((el) => el.id !== "upload-cancel");
   const disabled = controls.map((el) => el.disabled);
   controls.forEach((el) => { el.disabled = true; });
@@ -206,6 +209,7 @@ async function savePost() {
     showError(err.message);
   } finally {
     saving = false;
+    syncStatus();
     activeUpload = null;
     controls.forEach((el, i) => { el.disabled = disabled[i]; });
     btn.disabled = false;
@@ -216,7 +220,7 @@ async function savePost() {
 
 export function confirmDeletePost(postId, title) {
   const opts = {
-    heading: "Delete this post?",
+    heading: "delete this post?",
     quote: title,
     text: `${title ? "and its" : "This post and its"} media will be removed for good. Reactions and views go with it.`,
     confirmLabel: "delete",
@@ -247,6 +251,7 @@ export function initCompose(onSaved, onError) {
     catSelect.appendChild(o);
   });
   catSelect.value = "note";
+  $("schedule-timezone").textContent = `(${Intl.DateTimeFormat().resolvedOptions().timeZone})`;
   // An assistant draft is written into the fields directly (no input event), so
   // it marks compose dirty itself.
   initAssistant(() => {
@@ -259,6 +264,7 @@ export function initCompose(onSaved, onError) {
     onEdit: clearError,
     onChange: () => {
       dirty = true;
+      syncStatus();
     },
     onError: showError,
   });
@@ -267,13 +273,15 @@ export function initCompose(onSaved, onError) {
   // too-big/too-many error, and compose-media clears the slot itself first.
   const clearOnEdit = (e) => {
     if (["media-file-input", "audio-file-input", "artwork-file-input"].includes(e.target.id)) return;
+    if (e.target.name === "publish-mode") $("compose-status").value = e.target.value;
     dirty = true;
+    syncStatus();
     clearError();
   };
   const section = $("compose-section");
   section.addEventListener("input", clearOnEdit);
   section.addEventListener("change", clearOnEdit);
-  $("btn-new-post").addEventListener("click", () => showCompose());
+
   $("btn-save").addEventListener("click", savePost);
   $("upload-cancel").addEventListener("click", () => activeUpload?.abort());
   $("compose-status").addEventListener("change", syncStatus);

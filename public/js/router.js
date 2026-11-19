@@ -3,7 +3,7 @@ import { clearStats } from "./stats.js";
 import { state } from "./state.js";
 import { getToken } from "./auth.js";
 import { CATEGORIES } from "./config.js";
-import { parseBoardParams, postIdFromHash } from "./board-params.js";
+import { parseBoardParams, parseCatalogParams, postIdFromHash } from "./board-params.js";
 import { loadBoard, showCachedBoard } from "./board.js";
 import { loadMusic } from "./music.js";
 import { collectionFromHash } from "./music-data.js";
@@ -68,6 +68,8 @@ export function route() {
     if (kind === "board" && link.dataset.nav === collection) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  document.body.classList.toggle("admin-route", kind === "admin");
+  document.querySelector(".app-nav").classList.toggle("hidden", kind === "admin");
   const views = ["board-view", "post-view", "admin-view", "music-view"];
   views.forEach((v) =>
     document.getElementById(v).classList.add("hidden"),
@@ -78,6 +80,7 @@ export function route() {
     // Every post opens at the top — including older/newer jumps and direct loads,
     // which would otherwise keep the previous post's scroll offset.
     window.scrollTo(0, 0);
+    document.querySelector(".post-back-word").textContent = collectionFromHash(boardReturn.hash);
     loadPost(postId, navigation);
   } else if (hash.startsWith("#/admin")) {
     document.title = "admin · sanctum";
@@ -88,15 +91,17 @@ export function route() {
     document.title = "sanctum";
     document.getElementById(collection === "archive" ? "board-view" : "music-view").classList.remove("hidden");
     const { q, category, tag } = parseBoardParams(hash, CATEGORIES);
+    const { year, sort } = parseCatalogParams(hash);
     document.getElementById("global-search-input").value = collection === "archive" ? "" : q;
     if (collection !== "archive") {
       boardReturn.hash = hash;
-      const result = loadMusic(collection, q, navigation, returning);
+      const result = loadMusic(collection, q, navigation, returning, { category, tag, year, sort });
       if (returning) window.scrollTo(0, boardReturn.scrollY);
       else if (!wasBoard) window.scrollTo(0, 0);
       return result;
     }
     state.category = category;
+    state.year = year;
     state.q = q;
     state.tag = tag;
     const input = document.getElementById("search-input");
