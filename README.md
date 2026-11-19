@@ -37,11 +37,14 @@ Then open http://localhost:3001. Development requests read the current HTML from
 | --- | --- |
 | `MONGODB_URI` | MongoDB connection string, e.g. `mongodb://localhost:27017/sanctum` |
 | `PORT` | HTTP port (default in local `.env`: `3001`) |
-| `AUTH_TOKEN` | Admin master token (≥ 32 random characters; production refuses to start otherwise). Exchanged at login for a short-lived session token |
+| `AUTH_TOKEN` | Admin master token, at least 32 random characters (production refuses to start otherwise). Generate one with `openssl rand -hex 32`. See [Security](#security) |
 | `CORS_ORIGIN` | Allowed CORS origin, e.g. `http://localhost:3001` |
 | `PUBLIC_URL` | Public base URL of the site. Required in production: RSS links, the HTTPS redirect, Stripe return links and the default CORS origin use it instead of the request `Host` |
 | `STRIPE_SECRET_KEY` | Stripe secret key for the tip jar. Use a `sk_test_` key locally |
+| `ANALYTICS_ENABLED` | Anonymous daily analytics; defaults to on, set `false` to disable |
 | `NODE_ENV` | `production` in deployment |
+
+The optional AI assistant has its own variables (`AI_ENABLED`, `OPENAI_API_KEY`, `OPENAI_MODEL`, …); see [docs/ai-authoring.md](docs/ai-authoring.md) and `.env.example`.
 
 Keep real secrets out of version control. Production values live in Railway.
 
@@ -69,12 +72,13 @@ docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-no
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | GET | `/api/posts` | no | List posts (media data stripped). Supports `limit`, `category`, `tag`, `hasAudio=true`, and `q` search; the feed pages by a tie-safe `createdAt` + `_id` cursor, search pages by `offset` (capped at 1000) and returns `nextOffset` |
+| GET | `/api/posts/summary` | no | Public catalog totals and year/category facets (see [Collection browsing](#collection-browsing)) |
 | GET | `/api/counts` | no | Per-category totals of public posts |
 | GET | `/api/posts/:id` | no | Get a single post |
 | POST | `/api/posts` | yes | Create a post |
 | PUT | `/api/posts/:id` | yes | Update a post |
 | DELETE | `/api/posts/:id` | yes | Delete a post |
-| GET | `/api/media/:id` | no | Stream media from GridFS |
+| GET | `/api/media/:id` | public posts | Stream media from GridFS; files of drafts, scheduled posts or no post need auth |
 | GET | `/api/posts/:id/media/:mediaId` | public posts | Seekable legacy inline attachment; no view increment |
 | GET | `/api/auth/check` | yes | Verify the admin token |
 | POST | `/api/auth/session` | yes | Exchange the master token (or renew a live session) for `{ token, expiresAt }` |
@@ -82,10 +86,25 @@ docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.55.0-no
 | GET | `/api/tip/:sessionId` | no | Look up a tip session |
 | GET | `/feed.xml` | no | RSS feed (also `/rss`, `/feed`) |
 | GET | `/health` | no | Health check |
+| GET | `/admin`, `/admin/upload` | no | Redirect to `#/admin` / `#/admin/upload` |
 
-Authenticated requests send `Authorization: Bearer <token>`, where the token is either the master `AUTH_TOKEN` (scripts) or a session token. The browser sends the master token once, to `POST /api/auth/session`, and stores only the returned session token (`sess.<issued>.<expires>.<hmac>`, HMAC-SHA256 keyed by `AUTH_TOKEN`). Sessions last 30 minutes, renew on activity, and expire 12 hours after login at the latest. Rotating `AUTH_TOKEN` revokes them all. Authenticated API responses are `Cache-Control: private, no-store` with `Vary: Authorization`. Media attached to drafts or scheduled posts returns 404 without auth. Public JSON bodies are limited to 256 KB; the 50 MB legacy base64 post body is parsed only after authentication. Requests whose bearer token fails validation are rate-limited per IP (10 per 15 minutes across `/api/`); valid tokens and anonymous reads are unaffected.
+Authenticated requests send `Authorization: Bearer <token>`, where the token is either a session token (the browser) or the master `AUTH_TOKEN` (scripts). See [Security](#security).
 
 Media responses are sent with a sandbox CSP and `Content-Disposition: inline`; files stored with an unsafe type are served as attachments.
+
+## Security
+
+**Admin access.** There is no admin link in the interface. The owner types `/admin` (or `/admin/upload`), and the server redirects into the hash-routed admin view.
+
+**Sessions.** The login form sends the master `AUTH_TOKEN` once, to `POST /api/auth/session`, and receives a session token in the form `sess.<issued>.<expires>.<hmac>`. The token is signed with HMAC-SHA256, keyed by `AUTH_TOKEN` (`lib/auth-session.js`). Only the session token is kept, in memory and `sessionStorage.sanctum_admin_token`; the master token is never persisted in the browser. Sessions last 30 minutes, renew on activity, and expire 12 hours after login at the latest. Rotating `AUTH_TOKEN` revokes every session. Tokens travel only in the `Authorization` header, never in URLs, and are never echoed in responses or logs; a test sweeps responses to enforce this. Comparisons are constant-time, and requests with an invalid bearer token are rate-limited per IP (10 per 15 minutes across `/api/`).
+
+**Private content.** Authenticated API responses are sent with `Cache-Control: private, no-store`, and every API response varies on `Authorization`, so shared caches never serve owner views of drafts. Drafts, scheduled posts and their media return 404 to anonymous requests.
+
+**Request limits.** Public JSON bodies are capped at 256 KB (pageviews at 1 KB). The 50 MB legacy base64 post body is parsed only after authentication; multipart uploads are authenticated before parsing.
+
+**Headers.** The page CSP allows scripts only from this origin (`script-src 'self'`, with no inline script) and sets `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'` and `form-action 'self'`. Every response carries HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and `Permissions-Policy`; `X-Powered-By` is removed. Unhandled errors return short JSON, never a stack trace.
+
+**Production requirements.** `NODE_ENV=production` refuses to start without an `AUTH_TOKEN` of at least 32 characters. Set `PUBLIC_URL`: RSS links, the HTTPS redirect, Stripe return links and the default CORS origin use it rather than the request `Host` header.
 
 ## Project layout
 
@@ -95,7 +114,8 @@ public/css/         base (fixed tokens), music, board, post, admin, stats, dialo
 public/js/          ES modules, entry point main.js
 public/fonts/       self-hosted font files and licenses
 server.js           Express API and static file server
-scripts/            maintenance scripts (media migration)
+lib/                server modules: auth sessions, uploads, media streaming, catalog, analytics, AI
+scripts/            maintenance scripts (media migration, AI index)
 test/               tests, including frontend unit tests
 docs/               notes and the frontend smoke checklist
 ```
@@ -118,7 +138,7 @@ The player starts only after a user action. A play action captures the currently
 
 ## Deployment
 
-Configured for Railway (`railway.toml`, `nixpacks.toml`, `start.sh`).
+Configured for Railway (`nixpacks.toml`, `start.sh`). Set `NODE_ENV=production`, `MONGODB_URI`, a strong `AUTH_TOKEN` and `PUBLIC_URL` in the service variables. After deploying, type `/admin`, log in, and confirm `sessionStorage.sanctum_admin_token` starts with `sess.`.
 
 ## Visitor analytics
 
